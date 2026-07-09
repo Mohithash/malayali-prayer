@@ -1,0 +1,9 @@
+Malayali Prayer does not use a server backend and does not request the Android internet permission.
+
+The app uses location locally to calculate prayer times, Qibla direction, Suhoor, and Iftar for the user's current place. GPS is requested only when the user chooses to use or update GPS. Compass sensors are used only while the Qibla screen is visible.
+
+Settings, prayer log data, Iqamah and mosque profiles, imported Hijri overrides, and backup data are stored in Android app-private storage. Optional backup/export files are created only when the user chooses to export or share them.
+
+Notifications and alarms are used locally for enabled reminders. A boot receiver restores reminders after device restart or app update.
+
+The developer does not receive app data from this app. Users can delete local app data by clearing storage for Malayali Prayer or uninstalling it.

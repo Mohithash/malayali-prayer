@@ -1,0 +1,8 @@
+Initial release.
+
+- Kerala-focused offline prayer times.
+- English and Malayalam interface.
+- GPS place setup and live Qibla compass.
+- Kerala Hijri dates with confirmed/estimated labels.
+- Prayer, Iqamah, Jumu'ah, Ramadan, Taraweeh, and important-date reminders.
+- Mosque fixed-time profile, prayer log, backup/restore, and home-screen widget.

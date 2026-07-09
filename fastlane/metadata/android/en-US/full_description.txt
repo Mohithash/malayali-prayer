@@ -1,0 +1,7 @@
+Malayali Prayer is a lightweight prayer companion for Malayali Muslims.
+
+The app focuses on Kerala-friendly daily use: offline prayer-time calculation, English and Malayalam text, Kerala Hijri labels, Qibla direction from GPS and compass, Iqamah profiles, mosque fixed times, Ramadan reminders, Jumu'ah reminders, important Islamic dates, a prayer log, and a home-screen widget.
+
+Privacy is simple: there is no account, no server backend, and no internet permission. Location is used locally for prayer times and Qibla when the user asks the app to use GPS. Settings, prayer log data, imported Hijri overrides, and backups stay on the device unless the user exports or shares them.
+
+Prayer times are calculated offline and should be checked against a trusted local masjid timetable for exact Jama'ah practice. Kerala Hijri dates are labeled as confirmed when a bundled or imported Kerala override is available, otherwise they are shown as estimated.

@@ -1,0 +1,31 @@
+.gradle/
+.kotlin/
+**/build/
+
+# Local machine configuration
+local.properties
+*.iml
+.idea/
+
+# Android release artifacts
+*.apk
+*.ap_
+*.aab
+*.idsig
+*.mapping
+
+# Signing material. Commit only examples or public documentation.
+*.jks
+*.keystore
+keystore.properties
+upload-key.properties
+
+# Crash dumps and logs
+*.hprof
+hs_err_pid*
+replay_pid*
+*.log
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
