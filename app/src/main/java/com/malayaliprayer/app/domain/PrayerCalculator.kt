@@ -21,7 +21,8 @@ object PrayerCalculator {
     fun calculate(
         date: LocalDate,
         location: LocationProfile,
-        method: CalculationMethod
+        method: CalculationMethod,
+        correctionMinutes: Map<PrayerName, Int> = emptyMap()
     ): DailyPrayerTimes {
         val zone = safeZone(location.timeZoneId)
         val solar = solarData(date, location, zone)
@@ -65,7 +66,10 @@ object PrayerCalculator {
                 PrayerTime(PrayerName.ASR, solarNoonRelativeTime(date, zone, asrMinutes)),
                 PrayerTime(PrayerName.MAGHRIB, sunset),
                 PrayerTime(PrayerName.ISHA, solarNoonRelativeTime(date, zone, ishaMinutes))
-            )
+            ).map { prayer ->
+                if (prayer.name == PrayerName.SUNRISE) prayer
+                else prayer.copy(time = prayer.time.plusMinutes((correctionMinutes[prayer.name] ?: 0).coerceIn(-10, 10).toLong()))
+            }
         )
     }
 

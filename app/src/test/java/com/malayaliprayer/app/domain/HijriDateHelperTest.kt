@@ -1,6 +1,8 @@
 package com.malayaliprayer.app.domain
 
 import com.malayaliprayer.app.data.HijriStatus
+import com.malayaliprayer.app.data.HijriDate
+import com.malayaliprayer.app.data.KeralaHijriOverride
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,6 +25,89 @@ class HijriDateHelperTest {
 
         assertEquals(10, dates.size)
         assertTrue(dates.all { it.gregorianDate.year in 2025..2027 })
+    }
+
+    @Test
+    fun nextImportantDateSkipsPastMuharramEvents() {
+        val today = HijriDateHelper.toGregorian(HijriDate(1447, 1, 11))
+
+        val next = ImportantDates.nextUpcoming(today)
+
+        assertEquals("Mawlid", next.date.titleEn)
+        assertEquals(3, next.date.month)
+        assertEquals(12, next.date.day)
+        assertTrue(!next.gregorianDate.isBefore(today))
+    }
+
+    @Test
+    fun nextImportantDateIncludesAnEventThatIsToday() {
+        val today = HijriDateHelper.toGregorian(HijriDate(1447, 9, 1))
+
+        val next = ImportantDates.nextUpcoming(today)
+
+        assertEquals("Ramadan Begins", next.date.titleEn)
+        assertEquals(today, next.gregorianDate)
+    }
+
+    @Test
+    fun nextImportantDateDoesNotReturnPastMuharramFirstOnMuharramSecond() {
+        val today = HijriDateHelper.toGregorian(HijriDate(1448, 1, 2))
+
+        val next = ImportantDates.nextUpcoming(today)
+
+        assertEquals("Ashura", next.date.titleEn)
+        assertEquals(1, next.date.month)
+        assertEquals(10, next.date.day)
+    }
+
+    @Test
+    fun nextImportantDateIncludesIslamicNewYearWhenItIsToday() {
+        val today = HijriDateHelper.toGregorian(HijriDate(1448, 1, 1))
+
+        val next = ImportantDates.nextUpcoming(today)
+
+        assertEquals("Islamic New Year", next.date.titleEn)
+        assertEquals(today, next.gregorianDate)
+    }
+
+    @Test
+    fun nextImportantDateUsesRajabThenRamadanOrder() {
+        val rajabToday = HijriDateHelper.toGregorian(HijriDate(1447, 7, 10))
+        val ramadanToday = HijriDateHelper.toGregorian(HijriDate(1447, 9, 2))
+
+        assertEquals("Isra and Miraj", ImportantDates.nextUpcoming(rajabToday).date.titleEn)
+        assertEquals("Laylat al-Qadr", ImportantDates.nextUpcoming(ramadanToday).date.titleEn)
+    }
+
+    @Test
+    fun nextImportantDateRollsIntoTheNextHijriYear() {
+        val today = HijriDateHelper.toGregorian(HijriDate(1447, 12, 11))
+
+        val next = ImportantDates.nextUpcoming(today)
+
+        assertEquals("Islamic New Year", next.date.titleEn)
+        assertTrue(next.gregorianDate.isAfter(today))
+        assertEquals(HijriDateHelper.toGregorian(HijriDate(1448, 1, 1)), next.gregorianDate)
+    }
+
+    @Test
+    fun nextImportantDateRetainsConfirmedKeralaMonthStatus() {
+        val today = LocalDate.of(2026, 2, 18)
+        val overrides = listOf(
+            KeralaHijriOverride(
+                hijriYear = 1447,
+                hijriMonth = 9,
+                gregorianStart = today,
+                sourceLabel = "Unit-test Kerala Ramadan confirmation",
+                status = HijriStatus.CONFIRMED
+            )
+        )
+
+        val next = ImportantDates.nextUpcoming(today, overrides = overrides)
+
+        assertEquals("Ramadan Begins", next.date.titleEn)
+        assertEquals(today, next.gregorianDate)
+        assertEquals(HijriStatus.CONFIRMED, next.status)
     }
 
     @Test

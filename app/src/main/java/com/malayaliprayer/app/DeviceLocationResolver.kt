@@ -33,20 +33,23 @@ internal object DeviceLocationResolver {
     private const val DEFAULT_TIME_ZONE = "Asia/Kolkata"
 
     fun hasLocationPermission(context: Context): Boolean {
-        return ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        return hasFineLocationPermission(context) || hasCoarseLocationPermission(context)
     }
 
     @SuppressLint("MissingPermission")
     suspend fun currentLocationProfile(context: Context): LocationProfile? {
         if (!hasLocationPermission(context)) return null
         val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
-        val providers = listOf(LocationManager.GPS_PROVIDER)
+        val fineAllowed = hasFineLocationPermission(context)
+        val lastKnownProviders = locationProviders(fineAllowed, includePassive = true)
             .filter { provider -> runCatching { manager.isProviderEnabled(provider) }.getOrDefault(false) }
-        val lastKnown = providers.mapNotNull { provider ->
+        val lastKnown = lastKnownProviders.mapNotNull { provider ->
             runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
-        }.maxByOrNull { it.time }
+        }.maxWithOrNull(compareBy<Location> { it.time }.thenByDescending { it.accuracy })
 
-        val fix = lastKnown ?: requestOneFix(manager, providers)
+        val requestProviders = locationProviders(fineAllowed, includePassive = false)
+            .filter { provider -> runCatching { manager.isProviderEnabled(provider) }.getOrDefault(false) }
+        val fix = lastKnown ?: requestOneFix(manager, requestProviders)
         return fix?.toLocationProfile(context)
     }
 
@@ -94,15 +97,14 @@ internal object DeviceLocationResolver {
     }
 
     private suspend fun Location.toLocationProfile(context: Context): LocationProfile {
-        val coordinateLabel = gpsCoordinateLabel(latitude, longitude)
-        val placeLabel = reverseGeocodeLabel(context, latitude, longitude) ?: coordinateLabel
+        val placeLabel = reverseGeocodeLabel(context, latitude, longitude) ?: "Current place"
         return LocationProfile(
             id = GPS_LOCATION_ID,
             name = placeLabel,
             latitude = latitude,
             longitude = longitude,
             timeZoneId = DEFAULT_TIME_ZONE,
-            sourceLabel = coordinateLabel
+            sourceLabel = "GPS place"
         )
     }
 
@@ -153,7 +155,19 @@ internal object DeviceLocationResolver {
 
     private fun Double.roundKey(): String = "%.4f".format(Locale.US, this)
 
-    private fun gpsCoordinateLabel(latitude: Double, longitude: Double): String {
-        return "GPS: %.4f, %.4f".format(Locale.US, latitude, longitude)
+    private fun hasFineLocationPermission(context: Context): Boolean {
+        return ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun hasCoarseLocationPermission(context: Context): Boolean {
+        return ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun locationProviders(fineAllowed: Boolean, includePassive: Boolean): List<String> {
+        return buildList {
+            if (fineAllowed) add(LocationManager.GPS_PROVIDER)
+            add(LocationManager.NETWORK_PROVIDER)
+            if (includePassive) add(LocationManager.PASSIVE_PROVIDER)
+        }.distinct()
     }
 }

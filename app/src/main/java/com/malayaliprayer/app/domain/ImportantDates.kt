@@ -95,11 +95,56 @@ object ImportantDates {
         currentHijri: HijriDate,
         manualAdjustmentDays: Int = 0,
         overrides: List<KeralaHijriOverride> = emptyList()
+    ): List<ImportantDateOccurrence> = occurrencesForHijriYear(
+        hijriYear = currentHijri.year,
+        manualAdjustmentDays = manualAdjustmentDays,
+        overrides = overrides
+    )
+
+    fun nextUpcoming(
+        today: LocalDate,
+        manualAdjustmentDays: Int = 0,
+        overrides: List<KeralaHijriOverride> = emptyList()
+    ): ImportantDateOccurrence {
+        return upcomingOccurrences(today, manualAdjustmentDays, overrides).firstOrNull()
+            ?: error("Important dates must not be empty.")
+    }
+
+    fun upcomingOccurrences(
+        today: LocalDate,
+        manualAdjustmentDays: Int = 0,
+        overrides: List<KeralaHijriOverride> = emptyList()
+    ): List<ImportantDateOccurrence> {
+        val currentHijri = HijriDateHelper.fromGregorianWithKeralaOverrides(
+            today,
+            manualAdjustmentDays,
+            overrides
+        )
+        return (currentHijri.year - 1..currentHijri.year + 1)
+            .flatMap { hijriYear ->
+                occurrencesForHijriYear(hijriYear, manualAdjustmentDays, overrides)
+            }
+            .filterNot { it.gregorianDate.isBefore(today) }
+            .distinctBy { occurrence ->
+                "${occurrence.date.month}-${occurrence.date.day}-${occurrence.gregorianDate}"
+            }
+            .sortedBy { it.gregorianDate }
+    }
+
+    private fun occurrencesForHijriYear(
+        hijriYear: Int,
+        manualAdjustmentDays: Int,
+        overrides: List<KeralaHijriOverride>
     ): List<ImportantDateOccurrence> {
         return all.map { date ->
-            val gregorian = HijriDateHelper.toGregorian(
-                HijriDate(currentHijri.year, date.month, date.day)
-            ).minusDays(manualAdjustmentDays.coerceIn(-2, 2).toLong())
+            val directMonthStart = HijriDateHelper.mergeOverrides(overrides)
+                .firstOrNull { it.hijriYear == hijriYear && it.hijriMonth == date.month }
+            val gregorian = directMonthStart
+                ?.gregorianStart
+                ?.plusDays((date.day - 1).toLong())
+                ?.minusDays(manualAdjustmentDays.coerceIn(-2, 2).toLong())
+                ?: HijriDateHelper.toGregorian(HijriDate(hijriYear, date.month, date.day))
+                    .minusDays(manualAdjustmentDays.coerceIn(-2, 2).toLong())
             val resolved = HijriDateHelper.fromGregorianWithKeralaOverrides(gregorian, manualAdjustmentDays, overrides)
             val status = if (resolved.month == date.month && resolved.day == date.day) {
                 resolved.status
@@ -125,7 +170,8 @@ object ImportantDates {
         overrides: List<KeralaHijriOverride>
     ): ImportantDateOccurrence? {
         val hijri = HijriDateHelper.fromGregorianWithKeralaOverrides(today, manualAdjustmentDays, overrides)
-        return withGregorianForYear(hijri, manualAdjustmentDays, overrides)
+        return (hijri.year - 1..hijri.year + 1)
+            .flatMap { year -> occurrencesForHijriYear(year, manualAdjustmentDays, overrides) }
             .firstOrNull { it.gregorianDate == today }
     }
 }

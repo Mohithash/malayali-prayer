@@ -8,8 +8,8 @@ import android.os.Build
 import com.malayaliprayer.app.data.AppState
 import com.malayaliprayer.app.data.PrayerName
 import com.malayaliprayer.app.data.RamadanReminderMode
+import com.malayaliprayer.app.domain.AzanTimesRepository
 import com.malayaliprayer.app.domain.HijriDateHelper
-import com.malayaliprayer.app.domain.PrayerCalculator
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -17,8 +17,8 @@ import java.time.ZonedDateTime
 object SystemAlertScheduler {
     fun reschedule(context: Context, state: AppState, now: ZonedDateTime = ZonedDateTime.now(zone(state))) {
         PrayerNotificationHelper.ensureChannels(context)
-        cancelKnown(context, now.toLocalDate())
-        upcomingEvents(state, now).forEach { event -> schedule(context, event) }
+        cancelKnown(context, state, now.toLocalDate())
+        upcomingEvents(context, state, now).forEach { event -> schedule(context, event) }
     }
 
     fun rescheduleFromPreferences(context: Context) {
@@ -27,15 +27,17 @@ object SystemAlertScheduler {
         com.malayaliprayer.app.widget.PrayerWidgetProvider.updateAll(context, state)
     }
 
-    fun upcomingEvents(state: AppState, now: ZonedDateTime): List<PrayerAlertEvent> {
+    fun upcomingEvents(context: Context, state: AppState, now: ZonedDateTime): List<PrayerAlertEvent> {
         val profile = state.settings.selectedIqamaProfile
+        val resolver = AzanTimesRepository(context.applicationContext)
         return (0..2).flatMap { offset ->
             val date = now.toLocalDate().plusDays(offset.toLong())
-            val daily = PrayerCalculator.calculate(date, state.selectedLocation, state.settings.calculationProfile.method)
+            val daily = resolver.resolve(state, date).daily
             val base = AlertScheduler.eventsForDay(
                 dailyPrayerTimes = daily,
                 profile = profile,
-                preAzanReminderMinutes = state.settings.preAzanReminderMinutes
+                preAzanReminderMinutes = state.settings.preAzanReminderMinutes,
+                alertPreferences = state.settings.prayerAlertPreferences
             )
             val hijri = HijriDateHelper.fromGregorianWithKeralaOverrides(
                 date = date,
@@ -47,11 +49,39 @@ object SystemAlertScheduler {
                 RamadanReminderMode.AUTO_RAMADAN -> hijri.month == 9
                 RamadanReminderMode.ALWAYS -> true
             }
-            base + if (ramadanEnabled) {
+            val ramadan = if (ramadanEnabled) {
                 AlertScheduler.ramadanEventsForDay(daily, profile, state.settings.taraweehReminderEnabled)
             } else {
                 emptyList()
             }
+            val importantDates = if (state.settings.importantDateAlertsEnabled) {
+                AlertScheduler.importantDateEventsForDay(
+                    reminderDate = date,
+                    zone = zone(state),
+                    manualAdjustmentDays = state.settings.hijriManualAdjustment,
+                    overrides = state.settings.hijriOverrides,
+                    dayBeforeEnabled = state.settings.importantDateAlertDayBefore,
+                    dayOfEnabled = state.settings.importantDateAlertDayOf
+                )
+            } else {
+                emptyList()
+            }
+            val sunnahFasting = AlertScheduler.sunnahFastingEventsForDay(
+                date = date,
+                zone = zone(state),
+                manualAdjustmentDays = state.settings.hijriManualAdjustment,
+                overrides = state.settings.hijriOverrides,
+                mondayThursdayEnabled = state.settings.mondayThursdayFastingReminderEnabled,
+                ayyamAlBidEnabled = state.settings.ayyamAlBidFastingReminderEnabled
+            )
+            base + ramadan + importantDates + sunnahFasting + AlertScheduler.jumuahEventsForDay(
+                date = date,
+                zone = zone(state),
+                profile = profile,
+                surahKahfEnabled = state.settings.jumuahSurahKahfReminderEnabled,
+                ghuslEnabled = state.settings.jumuahGhuslReminderEnabled,
+                departureEnabled = state.settings.jumuahDepartureReminderEnabled
+            )
         }.filter { it.time.isAfter(now.plusSeconds(5)) }
             .sortedBy { it.time }
             .take(64)
@@ -70,6 +100,8 @@ object SystemAlertScheduler {
             putExtra(EXTRA_PRAYER, event.prayerName.name)
             putExtra(EXTRA_TIME, event.time.toString())
             putExtra(EXTRA_KEY, event.key)
+            putExtra(EXTRA_TITLE, event.title)
+            putExtra(EXTRA_BODY, event.body)
         }
         val pending = PendingIntent.getBroadcast(
             context,
@@ -85,7 +117,7 @@ object SystemAlertScheduler {
         }
     }
 
-    private fun cancelKnown(context: Context, startDate: LocalDate) {
+    private fun cancelKnown(context: Context, state: AppState, startDate: LocalDate) {
         val manager = context.getSystemService(AlarmManager::class.java)
         (-1..3).forEach { offset ->
             val date = startDate.plusDays(offset.toLong())
@@ -98,6 +130,19 @@ object SystemAlertScheduler {
             keys += "ramadan-suhoor-$date"
             keys += "ramadan-iftar-$date"
             keys += "ramadan-taraweeh-$date"
+            keys += "jumuah-$date"
+            keys += "jumuah-surah-kahf-$date"
+            keys += "jumuah-ghusl-$date"
+            keys += "jumuah-departure-$date"
+            keys += "sunnah-fasting-$date"
+            keys += AlertScheduler.importantDateEventsForDay(
+                reminderDate = date,
+                zone = zone(state),
+                manualAdjustmentDays = state.settings.hijriManualAdjustment,
+                overrides = state.settings.hijriOverrides,
+                dayBeforeEnabled = true,
+                dayOfEnabled = true
+            ).map { it.key }
             keys.forEach { key ->
                 val pending = PendingIntent.getBroadcast(
                     context,
@@ -125,4 +170,6 @@ object SystemAlertScheduler {
     const val EXTRA_PRAYER = "prayer"
     const val EXTRA_TIME = "time"
     const val EXTRA_KEY = "key"
+    const val EXTRA_TITLE = "title"
+    const val EXTRA_BODY = "body"
 }

@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalLayoutApi::class)
+
 package com.malayaliprayer.app
 
 import android.Manifest
@@ -16,16 +18,21 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,6 +45,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -64,19 +72,21 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -86,8 +96,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -101,16 +114,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.malayaliprayer.app.alerts.AlertScheduler
@@ -120,6 +136,7 @@ import com.malayaliprayer.app.data.AppSettings
 import com.malayaliprayer.app.data.AppState
 import com.malayaliprayer.app.data.CalculationMethod
 import com.malayaliprayer.app.data.CalculationProfile
+import com.malayaliprayer.app.data.CommunityTimetableIssue
 import com.malayaliprayer.app.data.DailyPrayerTimes
 import com.malayaliprayer.app.data.HijriStatus
 import com.malayaliprayer.app.data.IqamaProfile
@@ -130,20 +147,31 @@ import com.malayaliprayer.app.data.PrayerName
 import com.malayaliprayer.app.data.PrayerTime
 import com.malayaliprayer.app.data.RamadanReminderMode
 import com.malayaliprayer.app.data.defaultIqamaOffsets
+import com.malayaliprayer.app.domain.AiPromptFactory
+import com.malayaliprayer.app.domain.AssistantChecklists
+import com.malayaliprayer.app.domain.ChatGptPromptFactory
 import com.malayaliprayer.app.domain.Formatters
 import com.malayaliprayer.app.domain.HijriDateHelper
 import com.malayaliprayer.app.domain.ImportantDates
 import com.malayaliprayer.app.domain.KeralaHijriImport
+import com.malayaliprayer.app.domain.LocalizedText
+import com.malayaliprayer.app.domain.MissedTrend
 import com.malayaliprayer.app.domain.PrayerCalculator
+import com.malayaliprayer.app.domain.PrayerDetailsGuide
+import com.malayaliprayer.app.domain.PrayerInsightsEngine
+import com.malayaliprayer.app.domain.PrayerTimesSourceKind
 import com.malayaliprayer.app.domain.PrayerProgress
 import com.malayaliprayer.app.domain.QiblaCalculator
 import com.malayaliprayer.app.domain.Strings
+import com.malayaliprayer.app.domain.communityTimetableFingerprint
+import com.malayaliprayer.app.domain.matchesTrustedCalculation
 import com.malayaliprayer.app.persistence.AppPreferences
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.LocalDate
 import java.time.ZonedDateTime
+import java.time.temporal.ChronoUnit
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 import kotlin.math.cos
@@ -158,31 +186,46 @@ internal fun PrayerAppScaffold(
     now: ZonedDateTime,
     daily: DailyPrayerTimes,
     tomorrow: DailyPrayerTimes,
+    todaySourceKind: PrayerTimesSourceKind,
+    tomorrowSourceKind: PrayerTimesSourceKind,
     overlay: IqamahOverlayState?,
+    prayerDetailsTime: PrayerTime?,
     onScreen: (Screen) -> Unit,
     onState: (AppState) -> Unit,
-    onStartFocus: () -> Unit,
+    onReplaceState: (AppState) -> Unit,
+    onPrayerToggle: (LocalDate, PrayerName) -> Unit,
+    onApplyPrayerCorrections: (Map<PrayerName, Int>) -> Unit,
+    onCommunityTimetableEnabled: (Boolean) -> Unit,
+    manualFocusActive: Boolean,
+    onToggleFocus: () -> Unit,
     onMuteOverlay: (IqamahOverlayState) -> Unit,
-    onCloseOverlay: () -> Unit
+    onCloseOverlay: () -> Unit,
+    onOpenPrayerDetails: (PrayerTime) -> Unit,
+    onClosePrayerDetails: () -> Unit,
+    onPrayerDetailsToggle: (LocalDate, PrayerName, String) -> Unit,
+    locationRefreshRequest: Int,
+    communityRefreshInFlight: Boolean,
+    onRefreshCommunityTimetable: () -> Unit
 ) {
     val lang = state.settings.language
     val needsPlaceSetup = !state.settings.hasChosenPlace || state.locations.none { it.id == state.selectedLocationId }
     var showLocations by rememberSaveable { mutableStateOf(false) }
     var showProfiles by rememberSaveable { mutableStateOf(false) }
+    var autoRefreshPending by rememberSaveable { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    LaunchedEffect(locationRefreshRequest) {
+        if (locationRefreshRequest > 0) {
+            autoRefreshPending = true
+            showLocations = true
+        }
+    }
 
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             contentWindowInsets = WindowInsets.navigationBars,
-            topBar = {
-                PrayerTopBar(
-                    state = state,
-                    now = now,
-                    onStartFocus = onStartFocus
-                )
-            },
             bottomBar = {
-                if (!needsPlaceSetup) {
+                if (!needsPlaceSetup && screen != Screen.PRAYER_DETAILS) {
                     PrayerNavigationBar(
                         selected = screen,
                         lang = lang,
@@ -204,10 +247,44 @@ internal fun PrayerAppScaffold(
                         now = now,
                         daily = daily,
                         tomorrow = tomorrow,
+                        todaySourceKind = todaySourceKind,
+                        tomorrowSourceKind = tomorrowSourceKind,
                         contentPadding = padding,
                         onState = onState,
-                        onShowLocations = { showLocations = true },
-                        onShowProfiles = { showProfiles = true }
+                        onPrayerToggle = onPrayerToggle,
+                        focusActive = manualFocusActive,
+                        onToggleFocus = onToggleFocus,
+                        onShowProfiles = { showProfiles = true },
+                        onOpenPrayerDetails = onOpenPrayerDetails
+                    )
+                    Screen.PRAYER_DETAILS -> prayerDetailsTime?.let { selectedPrayer ->
+                        PrayerDetailsScreen(
+                            state = state,
+                            prayerTime = selectedPrayer,
+                            contentPadding = padding,
+                            onBack = onClosePrayerDetails,
+                            onToggleItem = { itemId ->
+                                onPrayerDetailsToggle(
+                                    selectedPrayer.time.toLocalDate(),
+                                    selectedPrayer.name,
+                                    itemId
+                                )
+                            }
+                        )
+                    } ?: HomeScreen(
+                        state = state,
+                        now = now,
+                        daily = daily,
+                        tomorrow = tomorrow,
+                        todaySourceKind = todaySourceKind,
+                        tomorrowSourceKind = tomorrowSourceKind,
+                        contentPadding = padding,
+                        onState = onState,
+                        onPrayerToggle = onPrayerToggle,
+                        focusActive = manualFocusActive,
+                        onToggleFocus = onToggleFocus,
+                        onShowProfiles = { showProfiles = true },
+                        onOpenPrayerDetails = onOpenPrayerDetails
                     )
                     Screen.DATES -> ImportantDatesScreen(
                         state = state,
@@ -221,9 +298,15 @@ internal fun PrayerAppScaffold(
                     )
                     Screen.SETTINGS -> SettingsScreen(
                         state = state,
+                        today = now.toLocalDate(),
                         contentPadding = padding,
                         onState = onState,
-                        onShowLocations = { showLocations = true }
+                        onReplaceState = onReplaceState,
+                        onApplyPrayerCorrections = onApplyPrayerCorrections,
+                        onCommunityTimetableEnabled = onCommunityTimetableEnabled,
+                        onShowLocations = { showLocations = true },
+                        communityRefreshInFlight = communityRefreshInFlight,
+                        onRefreshCommunityTimetable = onRefreshCommunityTimetable
                     )
                 }
             }
@@ -237,6 +320,8 @@ internal fun PrayerAppScaffold(
                 LocationSheet(
                     state = state,
                     onState = onState,
+                    autoRefresh = autoRefreshPending,
+                    onAutoRefreshConsumed = { autoRefreshPending = false },
                     onDismiss = { showLocations = false }
                 )
             }
@@ -264,47 +349,81 @@ internal fun PrayerAppScaffold(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PrayerTopBar(
-    state: AppState,
-    now: ZonedDateTime,
-    onStartFocus: () -> Unit
-) {
-    val lang = state.settings.language
-    CenterAlignedTopAppBar(
-        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
-        ),
-        title = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = Strings.text("app", lang),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleMedium
-                )
-                Text(
-                    text = "${state.selectedLocation.name} - ${Formatters.time(now)}",
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        },
-        actions = {
-            FilledTonalButton(
-                onClick = onStartFocus,
-                contentPadding = PaddingValues(horizontal = 12.dp)
-            ) {
-                Icon(Icons.Outlined.DateRange, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(Strings.text("focus", lang), maxLines = 1)
-            }
-        }
+private fun screenContentPadding(
+    contentPadding: PaddingValues,
+    topExtra: Dp = 10.dp,
+    bottomExtra: Dp = 18.dp
+): PaddingValues {
+    val statusInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    return PaddingValues(
+        start = 16.dp,
+        top = contentPadding.calculateTopPadding() + statusInset + topExtra,
+        end = 16.dp,
+        bottom = contentPadding.calculateBottomPadding() + bottomExtra
     )
+}
+
+private fun prayerTimesSourceLabel(sourceKind: PrayerTimesSourceKind, lang: Language): String {
+    return when (sourceKind) {
+        PrayerTimesSourceKind.CALCULATED -> Strings.text("calculatedTimings", lang)
+        PrayerTimesSourceKind.COMMUNITY_TIMETABLE -> Strings.text("communityTimetableShort", lang)
+    }
+}
+
+private fun communityTimetableUnavailableText(lang: Language): String {
+    return if (lang == Language.EN) {
+        "This place has no community timetable yet."
+    } else {
+        "ഈ GPS സ്ഥലം കമ്മ്യൂണിറ്റി ടൈംടേബിളിൽ ഇല്ല. കണക്കാക്കിയ സമയങ്ങളാണ് തുടരും."
+    }
+}
+
+private fun communityTimetableErrorText(issue: CommunityTimetableIssue, lang: Language): String {
+    return when (issue) {
+        CommunityTimetableIssue.ENDPOINT,
+        CommunityTimetableIssue.DATE_MISMATCH,
+        CommunityTimetableIssue.PARSE -> if (lang == Language.EN) {
+            "AzanTimes returned unusable data for today. Retry later; calculated timings stay active."
+        } else {
+            "AzanTimes ഇന്നത്തേക്ക് ഉപയോഗിക്കാനാകാത്ത ഡാറ്റ നൽകി. വീണ്ടും ശ്രമിക്കുക; കണക്കാക്കിയ സമയങ്ങളാണ് തുടരും."
+        }
+
+        CommunityTimetableIssue.NETWORK -> if (lang == Language.EN) {
+            "Internet/DNS unavailable. Calculated times are still active. Retry."
+        } else {
+            "AzanTimes ലഭ്യമല്ല. വീണ്ടും ശ്രമിക്കുക; കണക്കാക്കിയ സമയങ്ങളാണ് തുടരും."
+        }
+
+        CommunityTimetableIssue.PLACE_NOT_LISTED -> communityTimetableUnavailableText(lang)
+        CommunityTimetableIssue.NONE -> Strings.text("communityTimetableFailed", lang)
+    }
+}
+
+private fun communityTimetableSavedFallbackText(issue: CommunityTimetableIssue, lang: Language): String {
+    return when (issue) {
+        CommunityTimetableIssue.ENDPOINT,
+        CommunityTimetableIssue.DATE_MISMATCH,
+        CommunityTimetableIssue.PARSE -> if (lang == Language.EN) {
+            "AzanTimes data could not be used today. Showing the saved community timetable for now."
+        } else {
+            "AzanTimes ഡാറ്റ ഇന്ന് ഉപയോഗിക്കാനായില്ല. ഇപ്പോൾ സംരക്ഷിച്ച കമ്മ്യൂണിറ്റി ടൈംടേബിൾ കാണിക്കുന്നു."
+        }
+
+        CommunityTimetableIssue.NETWORK -> if (lang == Language.EN) {
+            "Internet/DNS unavailable. Calculated times are still active. Retry."
+        } else {
+            "AzanTimes ഇപ്പോൾ ലഭ്യമല്ല. ഇപ്പോൾ സംരക്ഷിച്ച കമ്മ്യൂണിറ്റി ടൈംടേബിൾ കാണിക്കുന്നു."
+        }
+
+        CommunityTimetableIssue.PLACE_NOT_LISTED -> if (lang == Language.EN) {
+            "This place has no community timetable yet."
+        } else {
+            "ഈ സ്ഥലം ഇന്ന് പട്ടികയിൽ ഇല്ല. സ്ഥലം മാറ്റുന്നതുവരെ സംരക്ഷിച്ച കമ്മ്യൂണിറ്റി ടൈംടേബിൾ കാണിക്കും."
+        }
+
+        CommunityTimetableIssue.NONE -> Strings.text("communityTimetableSavedFallback", lang)
+    }
 }
 
 @Composable
@@ -319,11 +438,21 @@ private fun PrayerNavigationBar(
         NavItem(Screen.QIBLA, Strings.text("qibla", lang), Icons.Outlined.Place),
         NavItem(Screen.SETTINGS, Strings.text("settings", lang), Icons.Outlined.Settings)
     )
-    NavigationBar(tonalElevation = 3.dp) {
+    NavigationBar(
+        tonalElevation = 0.dp,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
         items.forEach { item ->
             NavigationBarItem(
                 selected = item.screen == selected,
                 onClick = { onSelected(item.screen) },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                ),
                 icon = { Icon(item.icon, contentDescription = item.label) },
                 label = {
                     Text(
@@ -349,12 +478,7 @@ private fun PlaceSetupScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(
-                start = 16.dp,
-                top = contentPadding.calculateTopPadding() + 18.dp,
-                end = 16.dp,
-                bottom = contentPadding.calculateBottomPadding() + 18.dp
-            ),
+            .padding(screenContentPadding(contentPadding, topExtra = 12.dp)),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         SectionHeader(
@@ -375,10 +499,15 @@ private fun HomeScreen(
     now: ZonedDateTime,
     daily: DailyPrayerTimes,
     tomorrow: DailyPrayerTimes,
+    todaySourceKind: PrayerTimesSourceKind,
+    tomorrowSourceKind: PrayerTimesSourceKind,
     contentPadding: PaddingValues,
     onState: (AppState) -> Unit,
-    onShowLocations: () -> Unit,
-    onShowProfiles: () -> Unit
+    onPrayerToggle: (LocalDate, PrayerName) -> Unit,
+    focusActive: Boolean,
+    onToggleFocus: () -> Unit,
+    onShowProfiles: () -> Unit,
+    onOpenPrayerDetails: (PrayerTime) -> Unit
 ) {
     val lang = state.settings.language
     val context = LocalContext.current
@@ -390,48 +519,50 @@ private fun HomeScreen(
         state.settings.hijriOverrides
     )
     val qiblaBearing = QiblaCalculator.bearingDegrees(state.selectedLocation)
-    val key = completionKey(now.toLocalDate())
-    val legacyKey = "${state.selectedLocationId}-${now.toLocalDate()}"
-    val completed = state.completedPrayers[key] ?: state.completedPrayers[legacyKey].orEmpty()
+    val dayState = PrayerProgress.dayState(state, now.toLocalDate())
+    val completed = dayState.completed
+    val missed = dayState.missed
     val importantToday = ImportantDates.activeImportantDate(
         now.toLocalDate(),
         state.settings.hijriManualAdjustment,
         state.settings.hijriOverrides
     )
+    val nextUpcomingDate = ImportantDates.nextUpcoming(
+        today = now.toLocalDate(),
+        manualAdjustmentDays = state.settings.hijriManualAdjustment,
+        overrides = state.settings.hijriOverrides
+    )
 
-    fun togglePrayer(prayerName: PrayerName) {
-        val nextSet = PrayerProgress.toggle(completed, prayerName)
-        onState(state.copy(completedPrayers = state.completedPrayers + (key to nextSet)))
+    val nextSourceKind = if (next.time.toLocalDate() == now.toLocalDate()) {
+        todaySourceKind
+    } else {
+        tomorrowSourceKind
     }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            top = contentPadding.calculateTopPadding() + 10.dp,
-            end = 16.dp,
-            bottom = contentPadding.calculateBottomPadding() + 18.dp
-        ),
+        contentPadding = screenContentPadding(contentPadding, topExtra = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            DashboardChips(
-                state = state,
-                onShowLocations = onShowLocations,
-                onShowProfiles = onShowProfiles
-            )
-        }
-        if (!state.settings.onboardingDismissed || shouldShowSetupCard(context)) {
-            item { SetupCard(state, onState) }
-        }
-        item { CurrentPlaceCard(state, onShowLocations) }
-        item { NextPrayerCard(state, now, next, hijri) }
-        item {
-            TodayMiniSummaryCard(
+            NextPrayerCard(
                 state = state,
                 now = now,
                 nextPrayer = next,
+                hijri = hijri,
+                sourceKind = nextSourceKind,
+                focusActive = focusActive,
+                onToggleFocus = onToggleFocus,
+                onOpenPrayerDetails = onOpenPrayerDetails
+            )
+        }
+        item {
+            HomeOverviewCard(
+                state = state,
+                date = now.toLocalDate(),
+                completed = completed,
                 qiblaBearing = qiblaBearing,
+                todaySourceKind = todaySourceKind,
                 onShare = {
                     shareTodayPrayerTimes(
                         context = context,
@@ -445,28 +576,11 @@ private fun HomeScreen(
                 }
             )
         }
-        item { TodayProgressCard(state, now.toLocalDate(), completed) }
-        if (hijri.month == 9) {
-            item { RamadanCard(state, now, daily) }
-        }
-        if (now.dayOfWeek == DayOfWeek.FRIDAY) {
-            item { JumuahTodayCard(state) }
-        }
-        importantToday?.let { occurrence ->
-            item {
-                SectionCard(
-                    title = if (lang == Language.ML) occurrence.date.titleMl else occurrence.date.titleEn,
-                    subtitle = Strings.text("importantDates", lang),
-                    icon = Icons.Outlined.DateRange
-                ) {
-                    Text(
-                        text = if (lang == Language.ML) occurrence.date.noteMl else occurrence.date.noteEn,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    StatusChip(Strings.hijriStatus(occurrence.status, lang), occurrence.status == HijriStatus.CONFIRMED)
-                }
-            }
+        item {
+            PersonalInsightsCard(
+                state = state,
+                today = now.toLocalDate()
+            )
         }
         item {
             PrayerTimelineCard(
@@ -476,344 +590,256 @@ private fun HomeScreen(
                 nextName = next.name,
                 currentName = current,
                 completed = completed,
-                onToggle = ::togglePrayer
+                missed = missed,
+                onToggle = { onPrayerToggle(now.toLocalDate(), it) }
             )
         }
         item {
-            Text(
-                text = Strings.text("foregroundOnly", lang),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(horizontal = 4.dp)
+            HomeCalendarCard(
+                state = state,
+                tomorrow = tomorrow,
+                importantToday = importantToday,
+                nextUpcomingDate = nextUpcomingDate
             )
         }
-    }
-}
-
-@Composable
-private fun DashboardChips(
-    state: AppState,
-    onShowLocations: () -> Unit,
-    onShowProfiles: () -> Unit
-) {
-    val lang = state.settings.language
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        AssistChip(
-            onClick = onShowLocations,
-            leadingIcon = { Icon(Icons.Outlined.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp)) },
-            label = { Text(locationDisplayLabel(state.selectedLocation), maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        )
-        AssistChip(
-            onClick = onShowProfiles,
-            leadingIcon = { Icon(Icons.Outlined.Person, contentDescription = null, modifier = Modifier.size(18.dp)) },
-            label = { Text(state.settings.selectedIqamaProfile.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        )
-        SuggestionChip(
-            onClick = {},
-            label = { Text(Strings.alertMode(state.settings.alertMode, lang)) }
-        )
-    }
-}
-
-@Composable
-private fun SetupCard(state: AppState, onState: (AppState) -> Unit) {
-    val context = LocalContext.current
-    val notificationLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        Toast.makeText(context, if (granted) "Notifications enabled" else "Notifications not enabled", Toast.LENGTH_SHORT).show()
-    }
-    val notificationsGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-    val exactReady = SystemAlertScheduler.canScheduleExact(context)
-    SectionCard("Setup", "GPS, notifications, alarms", Icons.Outlined.Notifications) {
-        Text(
-            text = "The app uses one-shot GPS, scheduled alarms, and the compass only on Qibla.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        ToggleRow(
-            title = "GPS place",
-            subtitle = locationDisplayLabel(state.selectedLocation),
-            checked = state.settings.hasChosenPlace,
-            onChecked = {}
-        )
-        ToggleRow(
-            title = "Notifications",
-            subtitle = if (notificationsGranted) "Allowed" else "Needed for background prayer alerts",
-            checked = notificationsGranted,
-            onChecked = {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsGranted) {
-                    notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
+        if (hijri.month == 9) {
+            item {
+                RamadanCard(
+                    state = state,
+                    now = now,
+                    daily = daily,
+                    onState = onState
+                )
             }
-        )
-        ToggleRow(
-            title = "Exact alarms",
-            subtitle = if (exactReady) "Exact where Android allows it" else "Using inexact fallback until permission is allowed",
-            checked = exactReady,
-            onChecked = {
-                if (!exactReady && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    runCatching {
-                        context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
-                            data = Uri.parse("package:${context.packageName}")
-                        })
-                    }.onFailure {
-                        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                            data = Uri.parse("package:${context.packageName}")
-                        })
-                    }
-                }
-            }
-        )
-        TextButton(
-            onClick = { onState(state.copy(settings = state.settings.copy(onboardingDismissed = true))) },
-            modifier = Modifier.align(Alignment.End)
-        ) {
-            Text("Done")
+        }
+        if (now.dayOfWeek == DayOfWeek.FRIDAY) {
+            item { JumuahTodayCard(state, onState) }
         }
     }
 }
 
-private fun shouldShowSetupCard(context: Context): Boolean {
-    val notificationsMissing = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-    return notificationsMissing || !SystemAlertScheduler.canScheduleExact(context)
-}
-
-@Composable
-private fun CurrentPlaceCard(state: AppState, onShowLocations: () -> Unit) {
-    val lang = state.settings.language
-    SectionCard(
-        title = Strings.text("currentGpsPlace", lang),
-        subtitle = locationDisplayLabel(state.selectedLocation),
-        icon = Icons.Outlined.LocationOn
-    ) {
-        val detail = locationTrustLabel(state.selectedLocation, lang)
-        Text(
-            text = detail,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-        Button(onClick = onShowLocations, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Outlined.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(Strings.text("updateGps", lang), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NextPrayerCard(
     state: AppState,
     now: ZonedDateTime,
     nextPrayer: PrayerTime,
-    hijri: com.malayaliprayer.app.data.HijriDate
+    hijri: com.malayaliprayer.app.data.HijriDate,
+    sourceKind: PrayerTimesSourceKind,
+    focusActive: Boolean,
+    onToggleFocus: () -> Unit,
+    onOpenPrayerDetails: (PrayerTime) -> Unit
 ) {
     val lang = state.settings.language
     val profile = state.settings.selectedIqamaProfile
     val iqamah = AlertScheduler.iqamaTime(nextPrayer.name, nextPrayer.time, profile)
     val iqamahDelta = Duration.between(now, iqamah)
     val azanDelta = Duration.between(now, nextPrayer.time)
+    val shape = MaterialTheme.shapes.large
+    val openLabel = PrayerDetailsGuide.prayerDetailsLabel(lang)
+    val focusLabel = localizeText(lang, "Focus mode", "ഫോക്കസ് മോഡ്")
 
-    ElevatedCard(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-        ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .clickable(
+                role = Role.Button,
+                onClickLabel = openLabel
+            ) {
+                onOpenPrayerDetails(nextPrayer)
+            }
+            .background(heroGradientBrush())
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f),
+                shape = shape
+            )
     ) {
         Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            modifier = Modifier.padding(start = 20.dp, top = 26.dp, end = 20.dp, bottom = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
+            AdaptiveTwoPane(
+                first = {
+                    SoftLabelPill(
                         text = Strings.text("next", lang),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+                        containerColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f),
+                        contentColor = MaterialTheme.colorScheme.onPrimary
                     )
-                    Text(
-                        text = "${Strings.text("yourPlace", lang)}: ${locationDisplayLabel(state.selectedLocation)}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = Formatters.prayerName(nextPrayer.name, lang),
-                        style = MaterialTheme.typography.displayMedium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                },
+                second = {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TooltipBox(
+                            positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                            tooltip = {
+                                PlainTooltip {
+                                    Text(
+                                        if (focusActive) {
+                                            localizeText(lang, "Focus mode on", "ഫോക്കസ് മോഡ് ഓൺ")
+                                        } else {
+                                            focusLabel
+                                        }
+                                    )
+                                }
+                            },
+                            state = rememberTooltipState()
+                        ) {
+                            FilledIconButton(
+                                onClick = onToggleFocus,
+                                colors = IconButtonDefaults.filledIconButtonColors(
+                                    containerColor = if (focusActive) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.12f)
+                                    },
+                                    contentColor = if (focusActive) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    }
+                                )
+                            ) {
+                                Icon(
+                                    Icons.Outlined.CheckCircle,
+                                    contentDescription = focusLabel
+                                )
+                            }
+                        }
+                        SoftLabelPill(
+                            text = Formatters.date(now.toLocalDate()),
+                            containerColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.12f),
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
                 }
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.DateRange,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(12.dp)
-                    )
-                }
-            }
-
-            Text(
-                text = Formatters.duration(azanDelta, lang),
-                fontSize = 28.sp,
-                lineHeight = 34.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
             )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                InfoTile(
-                    label = Strings.text("azan", lang),
-                    value = Formatters.time(nextPrayer.time),
-                    modifier = Modifier.weight(1f)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = Formatters.prayerName(nextPrayer.name, lang),
+                    style = MaterialTheme.typography.displayLarge,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
-                InfoTile(
-                    label = Strings.text("iqamaAt", lang),
-                    value = if (iqamahDelta.seconds > 0 && nextPrayer.time.isBefore(now)) {
-                        Formatters.shortDuration(iqamahDelta)
-                    } else {
-                        Formatters.time(iqamah)
-                    },
-                    modifier = Modifier.weight(1f)
+                Text(
+                    text = Formatters.duration(azanDelta, lang),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.92f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "${Formatters.date(now.toLocalDate())} - ${Formatters.hijri(hijri, lang)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
-                )
-                if (state.settings.showKeralaHijriStatus) {
-                    StatusChip(
-                        text = Strings.hijriStatus(hijri.status, lang),
-                        confirmed = hijri.status == HijriStatus.CONFIRMED
+            AdaptiveTwoPane(
+                first = {
+                    GradientInfoTile(
+                        label = Strings.text("azan", lang),
+                        value = Formatters.time(nextPrayer.time)
+                    )
+                },
+                second = {
+                    GradientInfoTile(
+                        label = Strings.text("iqamaAt", lang),
+                        value = if (iqamahDelta.seconds > 0 && nextPrayer.time.isBefore(now)) {
+                            Formatters.shortDuration(iqamahDelta)
+                        } else {
+                            Formatters.time(iqamah)
+                        }
                     )
                 }
+            )
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SoftLabelPill(
+                    text = Formatters.hijri(hijri, lang),
+                    containerColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.12f),
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+                SoftLabelPill(
+                    text = profile.name,
+                    containerColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.12f),
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+                SoftLabelPill(
+                    text = prayerTimesSourceLabel(sourceKind, lang),
+                    containerColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.12f),
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+                if (state.settings.showKeralaHijriStatus) {
+                    SoftLabelPill(
+                        text = Strings.hijriStatus(hijri.status, lang),
+                        containerColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.12f),
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                SoftLabelPill(
+                    text = openLabel,
+                    containerColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f),
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
             }
         }
     }
 }
 
 @Composable
-private fun TodayMiniSummaryCard(
+private fun HomeOverviewCard(
     state: AppState,
-    now: ZonedDateTime,
-    nextPrayer: PrayerTime,
+    date: LocalDate,
+    completed: Set<PrayerName>,
     qiblaBearing: Double,
+    todaySourceKind: PrayerTimesSourceKind,
     onShare: () -> Unit
 ) {
     val lang = state.settings.language
-    val profile = state.settings.selectedIqamaProfile
-    val iqamah = AlertScheduler.iqamaTime(nextPrayer.name, nextPrayer.time, profile)
-    val iqamahValue = if (iqamah.isAfter(now) && nextPrayer.time.isBefore(now)) {
-        Formatters.shortDuration(Duration.between(now, iqamah))
-    } else {
-        Formatters.time(iqamah)
-    }
+    val completedCount = completed.size
+    val totalCount = PrayerProgress.trackablePrayers.size
+    val progressPercent = (PrayerProgress.ratio(completed) * 100f).roundToInt()
 
     SectionCard(
         title = Strings.text("todaySummary", lang),
-        subtitle = locationDisplayLabel(state.selectedLocation),
+        subtitle = Formatters.date(date),
         icon = Icons.Outlined.Info
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            InfoTile(
-                label = Strings.text("next", lang),
-                value = Formatters.prayerName(nextPrayer.name, lang),
-                modifier = Modifier.weight(1f)
+        MetricGrid(
+            items = listOf(
+                MetricTileData(
+                    label = Strings.text("progress", lang),
+                    value = "$progressPercent%",
+                    supporting = "$completedCount/$totalCount ${Strings.text("completed", lang)}"
+                ),
+                MetricTileData(
+                    label = Strings.text("qiblaShort", lang),
+                    value = "${qiblaBearing.roundToInt()} deg",
+                    supporting = QiblaCalculator.compassLabel(qiblaBearing)
+                )
             )
-            InfoTile(
-                label = Strings.text("iqamaAt", lang),
-                value = iqamahValue,
-                modifier = Modifier.weight(1f)
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            InfoTile(
-                label = Strings.text("qiblaShort", lang),
-                value = "${qiblaBearing.roundToInt()} deg ${QiblaCalculator.compassLabel(qiblaBearing)}",
-                modifier = Modifier.weight(1f)
-            )
-            FilledTonalButton(
-                onClick = onShare,
-                modifier = Modifier.heightIn(min = 56.dp)
-            ) {
-                Text(Strings.text("shareToday", lang), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
-}
-
-@Composable
-private fun TodayProgressCard(
-    state: AppState,
-    date: LocalDate,
-    completed: Set<PrayerName>
-) {
-    val lang = state.settings.language
-    val trackable = PrayerProgress.trackablePrayers
-    val progress = PrayerProgress.ratio(completed)
-    SectionCard(
-        title = Strings.text("progress", lang),
-        subtitle = Formatters.date(date),
-        icon = Icons.Outlined.Done
-    ) {
-        LinearProgressIndicator(
-            progress = { progress },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(10.dp)
-                .clip(CircleShape),
-            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
         )
-        Spacer(Modifier.height(10.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            trackable.forEach { prayer ->
-                val done = prayer in completed
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(min = 48.dp)) {
-                    Icon(
-                        imageVector = if (done) Icons.Outlined.CheckCircle else Icons.Outlined.Info,
-                        contentDescription = null,
-                        tint = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        text = Formatters.prayerName(prayer, lang),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+            CompactStatusChip(state.settings.selectedIqamaProfile.name)
+            CompactStatusChip(Strings.alertMode(state.settings.alertMode, lang))
+            CompactStatusChip(prayerTimesSourceLabel(todaySourceKind, lang))
+        }
+        FilledTonalButton(onClick = onShare, modifier = Modifier.fillMaxWidth()) {
+            Text(Strings.text("shareToday", lang))
         }
     }
 }
@@ -826,26 +852,41 @@ private fun PrayerTimelineCard(
     nextName: PrayerName,
     currentName: PrayerName?,
     completed: Set<PrayerName>,
+    missed: Set<PrayerName>,
     onToggle: (PrayerName) -> Unit
 ) {
     val lang = state.settings.language
+    val trackable = PrayerProgress.trackablePrayers
+    val progress = PrayerProgress.ratio(completed)
+
     SectionCard(
         title = Strings.text("daily", lang),
-        subtitle = Strings.text("markDone", lang),
-        icon = Icons.Outlined.DateRange
+        subtitle = "${(progress * 100f).roundToInt()}% ${Strings.text("completed", lang)}",
+        icon = Icons.Outlined.Done
     ) {
-        daily.prayers.forEachIndexed { index, prayer ->
+        LinearProgressIndicator(
+            progress = { progress },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .clip(CircleShape),
+            color = MaterialTheme.colorScheme.primary,
+            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+        )
+        Spacer(Modifier.height(8.dp))
+        trackable.forEachIndexed { index, prayer ->
             PrayerTimelineRow(
                 state = state,
                 now = now,
-                prayer = prayer,
-                isNext = prayer.name == nextName,
-                isCurrent = prayer.name == currentName,
-                isCompleted = prayer.name in completed,
-                onToggle = { onToggle(prayer.name) }
+                prayer = daily[prayer] ?: return@forEachIndexed,
+                isNext = prayer == nextName,
+                isCurrent = prayer == currentName,
+                isCompleted = prayer in completed,
+                isMissed = prayer in missed,
+                onToggle = { onToggle(prayer) }
             )
-            if (index != daily.prayers.lastIndex) {
-                Spacer(Modifier.height(4.dp))
+            if (index != trackable.lastIndex) {
+                Spacer(Modifier.height(8.dp))
             }
         }
     }
@@ -859,21 +900,30 @@ private fun PrayerTimelineRow(
     isNext: Boolean,
     isCurrent: Boolean,
     isCompleted: Boolean,
+    isMissed: Boolean,
     onToggle: () -> Unit
 ) {
     val lang = state.settings.language
     val profile = state.settings.selectedIqamaProfile
     val isFridayDhuhr = now.dayOfWeek == DayOfWeek.FRIDAY && prayer.name == PrayerName.DHUHR
-    val isTrackable = prayer.name != PrayerName.SUNRISE
     val iqamahTime = AlertScheduler.iqamaTime(prayer.name, prayer.time, profile)
-    val tone = when {
-        isCompleted -> MaterialTheme.colorScheme.primaryContainer
-        isNext -> MaterialTheme.colorScheme.secondaryContainer
-        isCurrent -> MaterialTheme.colorScheme.tertiaryContainer
-        else -> Color.Transparent
+    val accent = when {
+        isCompleted -> MaterialTheme.colorScheme.primary
+        isMissed -> MaterialTheme.colorScheme.error
+        isNext -> MaterialTheme.colorScheme.secondary
+        isCurrent -> MaterialTheme.colorScheme.tertiary
+        else -> MaterialTheme.colorScheme.outline
+    }
+    val container = when {
+        isCompleted -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f)
+        isMissed -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.82f)
+        isNext -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.82f)
+        isCurrent -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.82f)
+        else -> MaterialTheme.colorScheme.surfaceContainerLowest
     }
     val status = when {
         isCompleted -> Strings.text("completed", lang)
+        isMissed -> Strings.text("missed", lang)
         isFridayDhuhr -> Strings.text("jumuah", lang)
         isNext -> Strings.text("upcoming", lang)
         isCurrent -> Strings.text("current", lang)
@@ -891,25 +941,27 @@ private fun PrayerTimelineRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
-            .clickable(enabled = isTrackable, onClick = onToggle),
+            .clickable(onClick = onToggle),
         shape = MaterialTheme.shapes.medium,
-        color = tone
+        color = container,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.18f))
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = if (isCompleted) Icons.Outlined.CheckCircle else Icons.Outlined.Info,
-                contentDescription = null,
-                tint = when {
-                    isCompleted -> MaterialTheme.colorScheme.primary
-                    isNext || isCurrent -> MaterialTheme.colorScheme.onSecondaryContainer
-                    else -> MaterialTheme.colorScheme.outline
-                },
-                modifier = Modifier.size(22.dp)
-            )
+            Surface(
+                shape = CircleShape,
+                color = accent.copy(alpha = 0.14f)
+            ) {
+                Icon(
+                    imageVector = if (isCompleted) Icons.Outlined.CheckCircle else Icons.Outlined.DateRange,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.padding(9.dp).size(18.dp)
+                )
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -921,66 +973,174 @@ private fun PrayerTimelineRow(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    status?.let { CompactStatusChip(it) }
+                    status?.let {
+                        SoftLabelPill(
+                            text = it,
+                            containerColor = accent.copy(alpha = 0.14f),
+                            contentColor = accent
+                        )
+                    }
                 }
                 Text(
                     text = detail,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Text(
-                text = Formatters.time(prayer.time),
-                fontWeight = FontWeight.Bold,
-                maxLines = 1
-            )
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = Formatters.time(prayer.time),
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+                if (!isCompleted) {
+                    Icon(
+                        imageVector = Icons.Outlined.Check,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun RamadanCard(state: AppState, now: ZonedDateTime, daily: DailyPrayerTimes) {
+private fun RamadanCard(
+    state: AppState,
+    now: ZonedDateTime,
+    daily: DailyPrayerTimes,
+    onState: (AppState) -> Unit
+) {
     val lang = state.settings.language
     val profile = state.settings.selectedIqamaProfile
     val fajr = daily[PrayerName.FAJR]?.time
     val maghrib = daily[PrayerName.MAGHRIB]?.time
     val isha = daily[PrayerName.ISHA]?.time
+    val taraweeh = isha?.plusMinutes(profile.taraweehOffsetMinutes.toLong())
+    val checked = AssistantChecklists.checkedRamadanItems(state, now.toLocalDate())
     SectionCard(
         title = Strings.text("ramadan", lang),
-        subtitle = Strings.text("taraweeh", lang),
+        subtitle = localizeText(lang, "Assistant", "അസിസ്റ്റന്റ്"),
         icon = Icons.Outlined.DateRange
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             InfoTile(
-                label = Strings.text("suhoor", lang),
-                value = fajr?.let { Formatters.shortDuration(Duration.between(now, it)) } ?: "-",
+                label = "${Strings.text("suhoor", lang)} / ${Formatters.prayerName(PrayerName.FAJR, lang)}",
+                value = fajr?.let { Formatters.time(it) } ?: "-",
+                supporting = fajr?.let { Formatters.shortDuration(Duration.between(now, it)) },
                 modifier = Modifier.weight(1f)
             )
             InfoTile(
-                label = Strings.text("iftar", lang),
-                value = maghrib?.let { Formatters.shortDuration(Duration.between(now, it)) } ?: "-",
+                label = "${Strings.text("iftar", lang)} / ${Formatters.prayerName(PrayerName.MAGHRIB, lang)}",
+                value = maghrib?.let { Formatters.time(it) } ?: "-",
+                supporting = maghrib?.let { Formatters.shortDuration(Duration.between(now, it)) },
                 modifier = Modifier.weight(1f)
             )
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            text = isha?.plusMinutes(profile.taraweehOffsetMinutes.toLong())?.let {
+            text = taraweeh?.let {
                 "${Strings.text("taraweeh", lang)} ${Formatters.time(it)}"
             } ?: Strings.text("taraweeh", lang),
             color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = localizeText(
+                lang,
+                en = "Simple checklist",
+                ml = "ലളിതമായ checklist"
+            ),
+            style = MaterialTheme.typography.titleSmall
+        )
+        Spacer(Modifier.height(6.dp))
+        AssistantChecklists.ramadanItems().forEach { item ->
+            ChecklistToggleRow(
+                title = item.title.resolve(lang),
+                supporting = item.supporting?.resolve(lang),
+                checked = item.id in checked,
+                onToggle = {
+                    onState(AssistantChecklists.toggleRamadanItem(state, now.toLocalDate(), item.id))
+                }
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+        ChatGptPromptActionsCard(
+            title = LocalizedText(
+                en = "Ask ChatGPT",
+                ml = "ChatGPT-നോട് ചോദിക്കുക"
+            ),
+            subtitle = LocalizedText(
+                en = "Open a ready-made Ramadan planning prompt.",
+                ml = "തയ്യാറായ റമദാൻ പ്ലാനിംഗ് prompt തുറക്കുക."
+            ),
+            lang = lang,
+            framed = false,
+            actions = listOf(
+                ChatGptPromptFactory.ramadanPlanAction(
+                    now = now,
+                    daily = daily,
+                    profile = profile,
+                    method = state.settings.calculationProfile.method,
+                    lang = lang
+                )
+            )
         )
     }
 }
 
 @Composable
-private fun JumuahTodayCard(state: AppState) {
+private fun ChecklistToggleRow(
+    title: String,
+    supporting: String?,
+    checked: Boolean,
+    onToggle: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = if (checked) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLowest
+        }
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(title, fontWeight = FontWeight.Medium)
+                supporting?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Switch(
+                checked = checked,
+                onCheckedChange = { onToggle() }
+            )
+        }
+    }
+}
+
+@Composable
+private fun JumuahTodayCard(state: AppState, onState: (AppState) -> Unit) {
     val lang = state.settings.language
     val profile = state.settings.selectedIqamaProfile
     SectionCard(
         title = Strings.text("jumuah", lang),
-        subtitle = Strings.text("weekly", lang),
+        subtitle = profile.name,
         icon = Icons.Outlined.DateRange
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -995,6 +1155,167 @@ private fun JumuahTodayCard(state: AppState) {
                 modifier = Modifier.weight(1f)
             )
         }
+        Spacer(Modifier.height(8.dp))
+        ToggleRow(
+            title = Strings.text("surahKahf", lang),
+            subtitle = Strings.text("fridayReminders", lang),
+            checked = state.settings.jumuahSurahKahfReminderEnabled,
+            onChecked = { onState(state.copy(settings = state.settings.copy(jumuahSurahKahfReminderEnabled = it))) }
+        )
+        ToggleRow(
+            title = Strings.text("ghusl", lang),
+            subtitle = Strings.text("fridayReminders", lang),
+            checked = state.settings.jumuahGhuslReminderEnabled,
+            onChecked = { onState(state.copy(settings = state.settings.copy(jumuahGhuslReminderEnabled = it))) }
+        )
+        ToggleRow(
+            title = Strings.text("mosqueDeparture", lang),
+            subtitle = Strings.text("fridayReminders", lang),
+            checked = state.settings.jumuahDepartureReminderEnabled,
+            onChecked = { onState(state.copy(settings = state.settings.copy(jumuahDepartureReminderEnabled = it))) }
+        )
+    }
+}
+
+@Composable
+private fun HomeCalendarCard(
+    state: AppState,
+    tomorrow: DailyPrayerTimes,
+    importantToday: com.malayaliprayer.app.data.ImportantDateOccurrence?,
+    nextUpcomingDate: com.malayaliprayer.app.data.ImportantDateOccurrence
+) {
+    val lang = state.settings.language
+    val featuredDate = importantToday ?: nextUpcomingDate
+
+    SectionCard(
+        title = Strings.text("tomorrow", lang),
+        subtitle = Strings.text("importantDates", lang),
+        icon = Icons.Outlined.DateRange
+    ) {
+        AdaptiveTwoPane(
+            first = {
+                CompactInsetPanel(title = Strings.text("tomorrow", lang)) {
+                    tomorrow.prayers
+                        .filter { it.name != PrayerName.SUNRISE }
+                        .take(3)
+                        .forEach { prayer ->
+                            InlineKeyValue(
+                                label = Formatters.prayerName(prayer.name, lang),
+                                value = Formatters.time(prayer.time)
+                            )
+                        }
+                }
+            },
+            second = {
+                CompactInsetPanel(title = Strings.text("importantDates", lang)) {
+                    Text(
+                        text = if (lang == Language.ML) featuredDate.date.titleMl else featuredDate.date.titleEn,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = Formatters.date(featuredDate.gregorianDate),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    StatusChip(
+                        text = Strings.hijriStatus(featuredDate.status, lang),
+                        confirmed = featuredDate.status == HijriStatus.CONFIRMED
+                    )
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun PrayerAlertControlsCard(state: AppState, onState: (AppState) -> Unit) {
+    val lang = state.settings.language
+    SectionCard(
+        title = Strings.text("prayerAlerts", lang),
+        subtitle = Strings.text("prayerAlertsHint", lang),
+        icon = Icons.Outlined.Notifications
+    ) {
+        PrayerName.entries.filter { it != PrayerName.SUNRISE }.forEach { prayer ->
+            val preference = state.settings.prayerAlertPreferences[prayer]
+                ?: com.malayaliprayer.app.data.PrayerAlertPreference()
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surfaceContainerLowest
+            ) {
+                AdaptiveTwoPane(
+                    modifier = Modifier.padding(12.dp),
+                    first = {
+                        Text(
+                            text = Formatters.prayerName(prayer, lang),
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    },
+                    second = {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)
+                        ) {
+                            CompactAlertToggle(
+                                label = Strings.text("azanAlert", lang),
+                                checked = preference.azanEnabled,
+                                onChecked = {
+                                    onState(state.copy(settings = state.settings.copy(
+                                        prayerAlertPreferences = state.settings.prayerAlertPreferences + (prayer to preference.copy(azanEnabled = it))
+                                    )))
+                                }
+                            )
+                            CompactAlertToggle(
+                                label = Strings.text("iqamahAlert", lang),
+                                checked = preference.iqamahEnabled,
+                                onChecked = {
+                                    onState(state.copy(settings = state.settings.copy(
+                                        prayerAlertPreferences = state.settings.prayerAlertPreferences + (prayer to preference.copy(iqamahEnabled = it))
+                                    )))
+                                }
+                            )
+                        }
+                    }
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun CompactAlertToggle(label: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, style = MaterialTheme.typography.labelSmall)
+        Switch(checked = checked, onCheckedChange = onChecked)
+    }
+}
+
+@Composable
+private fun PrayerCorrectionCard(state: AppState, onState: (AppState) -> Unit) {
+    val lang = state.settings.language
+    SectionCard(
+        title = Strings.text("prayerCorrections", lang),
+        subtitle = Strings.text("prayerCorrectionsHint", lang),
+        icon = Icons.Outlined.Notifications
+    ) {
+        PrayerName.entries.filter { it != PrayerName.SUNRISE }.forEach { prayer ->
+            StepperRow(
+                title = Formatters.prayerName(prayer, lang),
+                value = (state.settings.prayerCorrectionMinutes[prayer] ?: 0).coerceIn(-10, 10),
+                suffix = Strings.text("minutes", lang),
+                range = -10..10,
+                onValue = { value ->
+                    onState(state.copy(settings = state.settings.copy(
+                        prayerCorrectionMinutes = state.settings.prayerCorrectionMinutes + (prayer to value.coerceIn(-10, 10))
+                    )))
+                }
+            )
+            Spacer(Modifier.height(4.dp))
+        }
     }
 }
 
@@ -1005,33 +1326,22 @@ private fun ImportantDatesScreen(
     contentPadding: PaddingValues
 ) {
     val lang = state.settings.language
-    val hijri = HijriDateHelper.fromGregorianWithKeralaOverrides(
-        today,
-        state.settings.hijriManualAdjustment,
-        state.settings.hijriOverrides
+    var showAllDates by rememberSaveable { mutableStateOf(false) }
+    val upcomingDates = ImportantDates.upcomingOccurrences(
+        today = today,
+        manualAdjustmentDays = state.settings.hijriManualAdjustment,
+        overrides = state.settings.hijriOverrides
     )
-    val dates = ImportantDates.withGregorianForYear(
-        hijri,
-        state.settings.hijriManualAdjustment,
-        state.settings.hijriOverrides
-    )
+    val nextUpcoming = upcomingDates.first()
+    val secondaryDates = upcomingDates.drop(1)
+    val visibleDates = if (showAllDates) secondaryDates else secondaryDates.take(5)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            top = contentPadding.calculateTopPadding() + 10.dp,
-            end = 16.dp,
-            bottom = contentPadding.calculateBottomPadding() + 18.dp
-        ),
+        contentPadding = screenContentPadding(contentPadding),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        item {
-            SectionHeader(
-                title = Strings.text("importantDates", lang),
-                subtitle = Strings.text("datesSubtitle", lang)
-            )
-        }
+        item { UpcomingDateHeroCard(nextUpcoming, today, lang) }
         item {
             Text(
                 text = Strings.text("approx", lang),
@@ -1039,8 +1349,7 @@ private fun ImportantDatesScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        item { PrayerLogCard(state, today) }
-        items(dates) { occurrence ->
+        items(visibleDates) { occurrence ->
             ImportantDateItem(
                 title = if (lang == Language.ML) occurrence.date.titleMl else occurrence.date.titleEn,
                 note = if (lang == Language.ML) occurrence.date.noteMl else occurrence.date.noteEn,
@@ -1052,47 +1361,161 @@ private fun ImportantDatesScreen(
                 lang = lang
             )
         }
+        item {
+            TextButton(onClick = { showAllDates = !showAllDates }, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = if (showAllDates) Strings.text("close", lang) else Strings.text("importantDates", lang),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        item { PrayerLogCard(state, today) }
     }
 }
 
 @Composable
 private fun PrayerLogCard(state: AppState, today: LocalDate) {
     val lang = state.settings.language
-    val week = PrayerProgress.summary(state.completedPrayers, today, 7)
-    val month = PrayerProgress.summary(state.completedPrayers, today, 30)
-    val rows = PrayerProgress.daysEndingOn(state.completedPrayers, today, 7)
-    SectionCard("Prayer log", "Last 7 days", Icons.Outlined.Done) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            InfoTile(
-                label = "7 days",
-                value = "${week.completedCount}/${week.possibleCount}",
-                modifier = Modifier.weight(1f)
+    val insights = PrayerInsightsEngine.build(state, today)
+    val topMissed = insights.missedBreakdown.firstOrNull()?.takeIf { it.second > 0 }
+    SectionCard(
+        title = localizeText(lang, "Personal insights", "സ്വകാര്യ ഇൻസൈറ്റ്സ്"),
+        subtitle = localizeText(lang, "Local-only by default", "സ്വതേ ലോക്കൽ-only"),
+        icon = Icons.Outlined.Done
+    ) {
+        MetricGrid(
+            items = listOf(
+                MetricTileData("7 ${Strings.text("day", lang)}", "${insights.weekly.completedCount}/${insights.weekly.possibleCount}"),
+                MetricTileData("30 ${Strings.text("day", lang)}", "${insights.monthly.completedCount}/${insights.monthly.possibleCount}")
             )
-            InfoTile(
-                label = "30 days",
-                value = "${month.completedCount}/${month.possibleCount}",
-                modifier = Modifier.weight(1f)
-            )
-        }
-        rows.forEach { day ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(Formatters.date(day.date), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    text = "${day.completedCount}/${day.totalCount}",
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
+        )
+        Spacer(Modifier.height(8.dp))
+        InlineKeyValue(
+            label = localizeText(lang, "Missed trend", "നഷ്ടമായ പ്രവണതി"),
+            value = missedTrendLabel(insights.missedTrend, lang)
+        )
+        InlineKeyValue(
+            label = localizeText(lang, "Most missed", "കൂടുതൽ നഷ്ടമായത്"),
+            value = topMissed?.let { "${Formatters.prayerName(it.first, lang)} (${it.second})" }
+                ?: localizeText(lang, "None", "ഇല്ല")
+        )
         Text(
-            text = "Sunrise is not counted.",
+            text = insights.suggestion.resolve(lang),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall
         )
+        Spacer(Modifier.height(8.dp))
+        insights.recentDays.forEach { day ->
+            InlineKeyValue(
+                label = Formatters.date(day.date),
+                value = "${day.completedCount}/${day.totalCount}"
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        AiPromptActionPanel(
+            settings = state.settings.aiAssistant,
+            lang = lang,
+            title = LocalizedText(
+                en = "Weekly AI reflection",
+                ml = "ആഴ്ചയിലെ AI reflection"
+            ),
+            subtitle = LocalizedText(
+                en = "Optional provider-backed reflection using totals and trends only.",
+                ml = "മൊത്തം സംഖ്യകളും പ്രവണതകളും മാത്രം ഉപയോഗിക്കുന്ന ഐച്ഛിക provider-backed reflection."
+            ),
+            framed = false,
+            presets = listOf(
+                AiPromptFactory.weeklyInsights(today, insights, lang)
+            )
+        )
+    }
+}
+
+@Composable
+private fun PersonalInsightsCard(state: AppState, today: LocalDate) {
+    PrayerLogCard(state, today)
+}
+
+@Composable
+private fun UpcomingDateHeroCard(
+    occurrence: com.malayaliprayer.app.data.ImportantDateOccurrence,
+    today: LocalDate,
+    lang: Language
+) {
+    val daysAway = ChronoUnit.DAYS.between(today, occurrence.gregorianDate)
+    val relativeLabel = when (daysAway) {
+        0L -> Strings.text("today", lang)
+        1L -> Strings.text("tomorrow", lang)
+        else -> Formatters.date(occurrence.gregorianDate)
+    }
+    val title = if (lang == Language.ML) occurrence.date.titleMl else occurrence.date.titleEn
+    val note = if (lang == Language.ML) occurrence.date.noteMl else occurrence.date.noteEn
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(heroGradientBrush())
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f),
+                shape = MaterialTheme.shapes.large
+            )
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = Strings.text("importantDates", lang),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.86f)
+                    )
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                SoftLabelPill(
+                    text = relativeLabel,
+                    containerColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.12f),
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            }
+            AdaptiveTwoPane(
+                first = {
+                    GradientInfoTile(
+                        label = Formatters.monthName(occurrence.date.month, lang),
+                        value = occurrence.date.day.toString()
+                    )
+                },
+                second = {
+                    GradientInfoTile(
+                        label = Strings.text("today", lang),
+                        value = Formatters.date(occurrence.gregorianDate)
+                    )
+                }
+            )
+            Text(
+                text = note,
+                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.92f)
+            )
+            SoftLabelPill(
+                text = Strings.hijriStatus(occurrence.status, lang),
+                containerColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.12f),
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            )
+        }
     }
 }
 
@@ -1107,43 +1530,25 @@ private fun ImportantDateItem(
     source: String,
     lang: Language
 ) {
-    ElevatedCard(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp)
+    SectionCard(
+        title = title,
+        subtitle = gregorian,
+        icon = Icons.Outlined.DateRange
     ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.Top
-        ) {
-            Surface(
-                modifier = Modifier.size(54.dp),
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.tertiaryContainer
-            ) {
-                Column(
-                    modifier = Modifier.padding(4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text(day.toString(), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                    Text(month.take(3), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                }
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    StatusChip(Strings.hijriStatus(status, lang), status == HijriStatus.CONFIRMED)
-                }
-                Text(gregorian, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-                Text(note, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(source, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            }
-        }
+        InfoTile(
+            label = month,
+            value = day.toString(),
+            supporting = Strings.hijriStatus(status, lang),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Text(note, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            text = source,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
-
 @Composable
 private fun QiblaScreen(
     state: AppState,
@@ -1152,6 +1557,7 @@ private fun QiblaScreen(
 ) {
     val lang = state.settings.language
     val hasGpsLocation = state.selectedLocation.isGpsLocation()
+    val approximateLocation = !hasGpsLocation || state.selectedLocation.isApproximateFallback()
     val compass = rememberCompassSensorState()
     val haptic = LocalHapticFeedback.current
     val bearing = QiblaCalculator.bearingDegrees(state.selectedLocation)
@@ -1175,29 +1581,22 @@ private fun QiblaScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            top = contentPadding.calculateTopPadding() + 10.dp,
-            end = 16.dp,
-            bottom = contentPadding.calculateBottomPadding() + 18.dp
-        ),
+        contentPadding = screenContentPadding(contentPadding),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item {
-            SectionHeader(
-                title = Strings.text("qibla", lang),
-                subtitle = locationDisplayLabel(state.selectedLocation)
-            )
-        }
         if (!hasGpsLocation) {
             item {
                 SectionCard(
                     title = Strings.text("gpsNeededForQibla", lang),
-                    subtitle = Strings.text("qiblaUsesGps", lang),
+                    subtitle = Strings.text("qiblaApproxSubtitle", lang),
                     icon = Icons.Outlined.LocationOn
                 ) {
                     Text(
-                        text = Strings.text("changePlaceHint", lang),
+                        text = if (state.selectedLocation.isApproximateFallback()) {
+                            Strings.text("qiblaApproxFallbackWarning", lang)
+                        } else {
+                            Strings.text("qiblaSavedPlaceWarning", lang)
+                        },
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(8.dp))
@@ -1209,70 +1608,95 @@ private fun QiblaScreen(
                 }
             }
         }
-        if (hasGpsLocation) {
         item {
-            ElevatedCard(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.large)
+                    .background(heroGradientBrush())
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f),
+                        shape = MaterialTheme.shapes.large
+                    )
             ) {
                 Column(
                     modifier = Modifier.padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
+                    SoftLabelPill(
+                        text = locationDisplayLabel(state.selectedLocation),
+                        containerColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.12f),
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
                     QiblaCompass(
                         bearing = bearing,
                         heading = heading,
                         locked = qiblaLocked,
-                        modifier = Modifier.fillMaxWidth(0.78f).aspectRatio(1f)
+                        modifier = Modifier.fillMaxWidth(0.82f).aspectRatio(1f)
                     )
-                    StatusChip(
+                    SoftLabelPill(
                         text = qiblaStatusText(compass, qiblaLocked, lang),
-                        confirmed = qiblaLocked
+                        containerColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.12f),
+                        contentColor = MaterialTheme.colorScheme.onPrimary
                     )
                     Text(
                         text = "${bearing.roundToInt()} deg",
                         style = MaterialTheme.typography.displayMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimary
                     )
                     Text(
                         text = qiblaOffset?.let { qiblaRelativeText(it, lang) } ?: Strings.text("staticBearing", lang),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f),
                         textAlign = TextAlign.Center
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        InfoTile(
-                            label = Strings.text("bearing", lang),
-                            value = "%.1f deg".format(bearing),
-                            modifier = Modifier.weight(1f)
-                        )
-                        InfoTile(
-                            label = Strings.text("distance", lang),
-                            value = formatDistanceKm(distanceKm),
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        InfoTile(
-                            label = Strings.text("heading", lang),
-                            value = heading?.let { "${it.roundToInt()} deg" } ?: Strings.text("waiting", lang),
-                            modifier = Modifier.weight(1f)
-                        )
-                        InfoTile(
-                            label = Strings.text("direction", lang),
-                            value = direction,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    if (needsCalibration) {
+                    if (approximateLocation) {
                         Text(
-                            text = Strings.text("calibrateCompass", lang),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = Strings.text("qiblaApproxBearing", lang),
+                            color = MaterialTheme.colorScheme.onPrimary,
                             style = MaterialTheme.typography.bodySmall,
                             textAlign = TextAlign.Center
                         )
                     }
-                    OutlinedButton(onClick = onShowLocations) {
+                    AdaptiveTwoPane(
+                        first = {
+                            GradientInfoTile(
+                                label = Strings.text("bearing", lang),
+                                value = "%.1f deg".format(bearing)
+                            )
+                        },
+                        second = {
+                            GradientInfoTile(
+                                label = Strings.text("distance", lang),
+                                value = formatDistanceKm(distanceKm)
+                            )
+                        }
+                    )
+                    AdaptiveTwoPane(
+                        first = {
+                            GradientInfoTile(
+                                label = Strings.text("heading", lang),
+                                value = heading?.let { "${it.roundToInt()} deg" } ?: Strings.text("waiting", lang)
+                            )
+                        },
+                        second = {
+                            GradientInfoTile(
+                                label = Strings.text("direction", lang),
+                                value = direction
+                            )
+                        }
+                    )
+                    if (needsCalibration) {
+                        Text(
+                            text = Strings.text("calibrateCompass", lang),
+                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f),
+                            style = MaterialTheme.typography.bodySmall,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                    FilledTonalButton(onClick = onShowLocations) {
                         Icon(Icons.Outlined.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(Strings.text("updateGps", lang))
@@ -1282,7 +1706,7 @@ private fun QiblaScreen(
         }
         item {
             SectionCard(
-                title = Strings.text("qiblaUsesGps", lang),
+                title = if (hasGpsLocation) Strings.text("qiblaUsesGps", lang) else Strings.text("qiblaUsesPlace", lang),
                 subtitle = locationDisplayLabel(state.selectedLocation),
                 icon = Icons.Outlined.LocationOn
             ) {
@@ -1291,7 +1715,6 @@ private fun QiblaScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-        }
         }
     }
 }
@@ -1313,11 +1736,17 @@ private fun QiblaCompass(
         val center = Offset(size.width / 2f, size.height / 2f)
         val ringRotation = -(heading ?: 0.0)
         val qiblaAngle = (heading?.let { bearing - it } ?: bearing) - 90.0
-        drawCircle(surface, radius)
+        drawCircle(primary.copy(alpha = 0.10f), radius)
+        drawCircle(surface.copy(alpha = 0.92f), radius * 0.86f)
         drawCircle(
             if (locked) primary.copy(alpha = 0.16f) else outline,
             radius * 0.98f,
             style = androidx.compose.ui.graphics.drawscope.Stroke(width = if (locked) 5.dp.toPx() else 2.dp.toPx())
+        )
+        drawCircle(
+            tertiary.copy(alpha = 0.16f),
+            radius * 0.70f,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx())
         )
         repeat(12) { index ->
             val angle = Math.toRadians(index * 30.0 + ringRotation - 90.0)
@@ -1345,6 +1774,7 @@ private fun QiblaCompass(
             center.y + sin(bearingAngle).toFloat() * radius * 0.66f
         )
         drawLine(primary, center, end, strokeWidth = if (locked) 10.dp.toPx() else 7.dp.toPx(), cap = StrokeCap.Round)
+        drawCircle(primary.copy(alpha = 0.22f), radius * 0.16f, center)
         drawCircle(primary, radius * 0.09f, center)
         drawCircle(onSurface.copy(alpha = 0.16f), radius * 0.035f, center)
     }
@@ -1364,12 +1794,24 @@ private fun qiblaStatusText(
     else -> Strings.text("sensorActive", lang)
 }
 
+private fun localizeText(lang: Language, en: String, ml: String): String {
+    return if (lang == Language.EN) en else ml
+}
+
+private fun missedTrendLabel(trend: MissedTrend, lang: Language): String {
+    return when (trend) {
+        MissedTrend.IMPROVING -> localizeText(lang, "Improving", "മെച്ചപ്പെടുന്നു")
+        MissedTrend.STEADY -> localizeText(lang, "Steady", "സ്ഥിരം")
+        MissedTrend.NEEDS_ATTENTION -> localizeText(lang, "Needs attention", "കൂടുതൽ ശ്രദ്ധ വേണം")
+    }
+}
+
 private fun qiblaRelativeText(offset: Double, lang: Language): String {
     val degrees = abs(offset).roundToInt()
     if (degrees <= 3) return Strings.text("alignedToQibla", lang)
     return when (lang) {
         Language.EN -> if (offset > 0) "Turn right $degrees deg" else "Turn left $degrees deg"
-        Language.ML -> if (offset > 0) "$degrees deg വലത്തേക്ക് തിരിക്കുക" else "$degrees deg ഇടത്തേക്ക് തിരിക്കുക"
+        Language.ML -> if (offset > 0) "$degrees deg à´µà´²à´¤àµà´¤àµ‡à´•àµà´•àµ à´¤à´¿à´°à´¿à´•àµà´•àµà´•" else "$degrees deg à´‡à´Ÿà´¤àµà´¤àµ‡à´•àµà´•àµ à´¤à´¿à´°à´¿à´•àµà´•àµà´•"
     }
 }
 
@@ -1411,36 +1853,35 @@ private fun shareText(context: Context, title: String, text: String) {
 @Composable
 private fun SettingsScreen(
     state: AppState,
+    today: LocalDate,
     contentPadding: PaddingValues,
     onState: (AppState) -> Unit,
-    onShowLocations: () -> Unit
+    onReplaceState: (AppState) -> Unit,
+    onApplyPrayerCorrections: (Map<PrayerName, Int>) -> Unit,
+    onCommunityTimetableEnabled: (Boolean) -> Unit,
+    onShowLocations: () -> Unit,
+    communityRefreshInFlight: Boolean,
+    onRefreshCommunityTimetable: () -> Unit
 ) {
     val lang = state.settings.language
     val settings = state.settings
     val activeProfile = settings.selectedIqamaProfile
+    var showAdvanced by rememberSaveable { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            top = contentPadding.calculateTopPadding() + 10.dp,
-            end = 16.dp,
-            bottom = contentPadding.calculateBottomPadding() + 18.dp
-        ),
+        contentPadding = screenContentPadding(contentPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item { SectionHeader(Strings.text("settings", lang), Strings.text("keralaProfile", lang)) }
+        item { SettingsOverviewCard(state) }
         item {
-            SectionCard(Strings.text("language", lang), Strings.text("app", lang), Icons.Outlined.Person) {
-                SelectableChips(
-                    options = listOf(Language.EN to "English", Language.ML to "Malayalam"),
-                    selected = settings.language,
-                    onSelected = { onState(state.copy(settings = settings.copy(language = it))) }
-                )
-            }
+            SettingsGroupLabel(
+                title = localizeText(lang, "Prayer method & timings", "നമസ്കാര രീതി & സമയങ്ങൾ"),
+                subtitle = localizeText(lang, "Method, place, community timetable, and manual corrections.", "രീതി, സ്ഥലം, കമ്മ്യൂണിറ്റി ടൈംടേബിൾ, കൈയേറ്റ തിരുത്തലുകൾ.")
+            )
         }
         item {
-            SectionCard(Strings.text("calculation", lang), Strings.text("method", lang), Icons.Outlined.Settings) {
+            SectionCard(Strings.text("calculation", lang), Strings.text("methodHint", lang), Icons.Outlined.Settings) {
                 SelectableChips(
                     options = CalculationMethod.entries.map { it to Strings.method(it, lang) },
                     selected = settings.calculationProfile.method,
@@ -1451,23 +1892,15 @@ private fun SettingsScreen(
             }
         }
         item {
-            SectionCard(Strings.text("sound", lang), Strings.text("reminder", lang), Icons.Outlined.Notifications) {
-                SelectableChips(
-                    options = AlertMode.entries.map { it to Strings.alertMode(it, lang) },
-                    selected = settings.alertMode,
-                    onSelected = { onState(state.copy(settings = settings.copy(alertMode = it))) }
-                )
-                Spacer(Modifier.height(12.dp))
-                Text(Strings.text("reminder", lang), fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(8.dp))
-                SelectableChips(
-                    options = listOf(0, 5, 10, 15).map { it to "$it ${Strings.text("minutes", lang)}" },
-                    selected = settings.preAzanReminderMinutes,
-                    onSelected = { onState(state.copy(settings = settings.copy(preAzanReminderMinutes = it))) }
-                )
-            }
+            CommunityTimetableCard(
+                state = state,
+                refreshing = communityRefreshInFlight,
+                showAdvanced = showAdvanced,
+                onEnabledChange = onCommunityTimetableEnabled,
+                onRefresh = onRefreshCommunityTimetable
+            )
         }
-        item { RamadanSettingsCard(state, onState) }
+        item { PrayerCorrectionCard(state, onState) }
         item {
             SectionCard(Strings.text("yourPlace", lang), locationDisplayLabel(state.selectedLocation), Icons.Outlined.Place) {
                 Text(
@@ -1483,52 +1916,37 @@ private fun SettingsScreen(
             }
         }
         item {
-            SectionCard(Strings.text("hijri", lang), Strings.text("source", lang), Icons.Outlined.DateRange) {
-                ToggleRow(
-                    title = Strings.text("source", lang),
-                    subtitle = Strings.text("approx", lang),
-                    checked = settings.showKeralaHijriStatus,
-                    onChecked = { onState(state.copy(settings = settings.copy(showKeralaHijriStatus = it))) }
+            SettingsGroupLabel(
+                title = localizeText(lang, "Alerts & focus", "അലർട്ടുകൾ & ഫോക്കസ്"),
+                subtitle = localizeText(lang, "Choose reminders and prayer-by-prayer alert behavior.", "റിമൈൻഡറുകളും ഓരോ നമസ്കാരത്തിന്റെയും അലർട്ട് രീതിയും തിരഞ്ഞെടുക്കുക.")
+            )
+        }
+        item {
+            SectionCard(Strings.text("sound", lang), Strings.text("alertsHint", lang), Icons.Outlined.Notifications) {
+                SelectableChips(
+                    options = AlertMode.entries.map { it to Strings.alertMode(it, lang) },
+                    selected = settings.alertMode,
+                    onSelected = { onState(state.copy(settings = settings.copy(alertMode = it))) }
                 )
+                Spacer(Modifier.height(12.dp))
+                Text(Strings.text("reminder", lang), fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(8.dp))
-                StepperRow(
-                    title = Strings.text("hijriAdjust", lang),
-                    value = settings.hijriManualAdjustment,
-                    suffix = "day",
-                    range = -2..2,
-                    onValue = { onState(state.copy(settings = settings.copy(hijriManualAdjustment = it))) }
-                )
-                Spacer(Modifier.height(8.dp))
-                ToggleRow(
-                    title = Strings.text("importantAlerts", lang),
-                    subtitle = Strings.text("importantDates", lang),
-                    checked = settings.importantDateAlertsEnabled,
-                    onChecked = { onState(state.copy(settings = settings.copy(importantDateAlertsEnabled = it))) }
-                )
-                Spacer(Modifier.height(8.dp))
-                ToggleRow(
-                    title = "Day before",
-                    subtitle = Strings.text("importantDates", lang),
-                    checked = settings.importantDateAlertDayBefore,
-                    onChecked = { onState(state.copy(settings = settings.copy(importantDateAlertDayBefore = it))) }
-                )
-                Spacer(Modifier.height(8.dp))
-                ToggleRow(
-                    title = "Day of",
-                    subtitle = Strings.text("importantDates", lang),
-                    checked = settings.importantDateAlertDayOf,
-                    onChecked = { onState(state.copy(settings = settings.copy(importantDateAlertDayOf = it))) }
+                SelectableChips(
+                    options = listOf(0, 5, 10, 15).map { it to "$it ${Strings.text("minutes", lang)}" },
+                    selected = settings.preAzanReminderMinutes,
+                    onSelected = { onState(state.copy(settings = settings.copy(preAzanReminderMinutes = it))) }
                 )
             }
         }
-        item { HijriImportCard(state, onState) }
+        item { PrayerAlertControlsCard(state, onState) }
         item {
-            SectionCard(Strings.text("iqama", lang), activeProfile.name, Icons.Outlined.DateRange) {
-                Text(
-                    text = Strings.text("iqamahHint", lang),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(8.dp))
+            SettingsGroupLabel(
+                title = localizeText(lang, "Mosque / Iqamah", "മസ്ജിദ് / ഇഖാമ"),
+                subtitle = localizeText(lang, "Pick a prayer profile and adjust iqamah offsets or fixed times.", "ഒരു പ്രൊഫൈൽ തിരഞ്ഞെടുക്കുകയും ഇഖാമ offset അല്ലെങ്കിൽ സ്ഥിരസമയം ക്രമീകരിക്കുകയും ചെയ്യുക.")
+            )
+        }
+        item {
+            SectionCard(Strings.text("iqama", lang), Strings.text("iqamahHint", lang), Icons.Outlined.DateRange) {
                 SelectableChips(
                     options = settings.iqamaProfiles.map { it.id to Strings.profileType(it.type, lang) },
                     selected = settings.selectedIqamaProfileId,
@@ -1552,31 +1970,275 @@ private fun SettingsScreen(
                 ProfileExtras(state, activeProfile, onState)
             }
         }
+        item { MosquePresetCard(state, activeProfile, onState) }
         item {
-            MosquePresetCard(state, activeProfile, onState)
+            SettingsGroupLabel(
+                title = localizeText(lang, "Ramadan / Friday", "റമദാൻ / വെള്ളി"),
+                subtitle = localizeText(lang, "Seasonal reminders, Friday prep, Hijri status, and optional fasting alerts.", "സീസണൽ റിമൈൻഡറുകൾ, വെള്ളിയാഴ്ച ഒരുക്കങ്ങൾ, ഹിജ്റി നില, ഐച്ഛിക നോമ്പ് അലർട്ടുകൾ.")
+            )
         }
-        item { BackupRestoreCard(state, onState) }
-        item { SourcesCard(state) }
+        item { RamadanSettingsCard(state, onState) }
+        item { FridayReminderSettingsCard(state, onState) }
+        item { SunnahFastingSettingsCard(state, onState) }
+        item {
+            SectionCard(Strings.text("hijri", lang), Strings.text("hijriHint", lang), Icons.Outlined.DateRange) {
+                ToggleRow(
+                    title = Strings.text("source", lang),
+                    subtitle = Strings.text("approx", lang),
+                    checked = settings.showKeralaHijriStatus,
+                    onChecked = { onState(state.copy(settings = settings.copy(showKeralaHijriStatus = it))) }
+                )
+                Spacer(Modifier.height(8.dp))
+                StepperRow(
+                    title = Strings.text("hijriAdjust", lang),
+                    value = settings.hijriManualAdjustment,
+                    suffix = Strings.text("day", lang),
+                    range = -2..2,
+                    onValue = { onState(state.copy(settings = settings.copy(hijriManualAdjustment = it))) }
+                )
+                Spacer(Modifier.height(8.dp))
+                ToggleRow(
+                    title = Strings.text("importantAlerts", lang),
+                    subtitle = Strings.text("importantDates", lang),
+                    checked = settings.importantDateAlertsEnabled,
+                    onChecked = { onState(state.copy(settings = settings.copy(importantDateAlertsEnabled = it))) }
+                )
+                Spacer(Modifier.height(8.dp))
+                ToggleRow(
+                    title = Strings.text("dayBefore", lang),
+                    subtitle = Strings.text("importantDates", lang),
+                    checked = settings.importantDateAlertDayBefore,
+                    onChecked = { onState(state.copy(settings = settings.copy(importantDateAlertDayBefore = it))) }
+                )
+                Spacer(Modifier.height(8.dp))
+                ToggleRow(
+                    title = Strings.text("dayOf", lang),
+                    subtitle = Strings.text("importantDates", lang),
+                    checked = settings.importantDateAlertDayOf,
+                    onChecked = { onState(state.copy(settings = settings.copy(importantDateAlertDayOf = it))) }
+                )
+            }
+        }
+        item {
+            SettingsGroupLabel(
+                title = localizeText(lang, "AI assistant", "AI അസിസ്റ്റന്റ്"),
+                subtitle = localizeText(lang, "Optional provider setup and manual prayer-time verification.", "ഐച്ഛിക provider ക്രമീകരണവും കൈയേറ്റ നമസ്കാരസമയം പരിശോധനയും.")
+            )
+        }
+        item {
+            AiAssistantSettingsCard(
+                settings = state.settings.aiAssistant,
+                lang = lang,
+                onSettingsChanged = { onState(state.copy(settings = settings.copy(aiAssistant = it))) }
+            )
+        }
+        item {
+            AiLocationVerificationCard(
+                state = state,
+                today = today,
+                showAdvanced = showAdvanced,
+                onApplyCorrections = onApplyPrayerCorrections
+            )
+        }
+        item {
+            SettingsGroupLabel(
+                title = localizeText(lang, "Appearance / language", "അപിയറൻസ് / ഭാഷ"),
+                subtitle = localizeText(lang, "Keep the app readable in English or Malayalam.", "ആപ്പ് ഇംഗ്ലീഷിലോ മലയാളത്തിലോ സൗകര്യമായി ഉപയോഗിക്കുക.")
+            )
+        }
+        item {
+            SectionCard(Strings.text("language", lang), Strings.text("languageHint", lang), Icons.Outlined.Person) {
+                SelectableChips(
+                    options = listOf(Language.EN to "English", Language.ML to "Malayalam"),
+                    selected = settings.language,
+                    onSelected = { onState(state.copy(settings = settings.copy(language = it))) }
+                )
+            }
+        }
+        item {
+            AdvancedSettingsToggle(
+                expanded = showAdvanced,
+                lang = lang,
+                onToggle = { showAdvanced = !showAdvanced }
+            )
+        }
+        if (showAdvanced) {
+            item { HijriImportCard(state, onState) }
+            item { BackupRestoreCard(state, onReplaceState) }
+            item { SourcesCard(state) }
+        }
+    }
+}
+
+@Composable
+private fun SettingsOverviewCard(state: AppState) {
+    val lang = state.settings.language
+    SectionCard(
+        title = Strings.text("settings", lang),
+        subtitle = Strings.text("keralaProfile", lang),
+        icon = Icons.Outlined.Settings
+    ) {
+        MetricGrid(
+            items = listOf(
+                MetricTileData(Strings.text("language", lang), if (state.settings.language == Language.EN) "English" else "Malayalam"),
+                MetricTileData(Strings.text("method", lang), Strings.method(state.settings.calculationProfile.method, lang)),
+                MetricTileData(Strings.text("iqama", lang), state.settings.selectedIqamaProfile.name),
+                MetricTileData(Strings.text("yourPlace", lang), locationDisplayLabel(state.selectedLocation))
+            )
+        )
+    }
+}
+
+@Composable
+private fun CommunityTimetableCard(
+    state: AppState,
+    refreshing: Boolean,
+    showAdvanced: Boolean,
+    onEnabledChange: (Boolean) -> Unit,
+    onRefresh: () -> Unit
+) {
+    val lang = state.settings.language
+    val timetable = state.communityTimetable
+    val today = LocalDate.now(safeZone(state.selectedLocation.timeZoneId))
+    val fingerprint = state.selectedLocation.communityTimetableFingerprint()
+    val hasCachedToday = timetable.enabled &&
+        timetable.cachedDate == today.toString() &&
+        timetable.cachedLocationFingerprint == fingerprint
+    val matchesTrustedCalculation = if (hasCachedToday) {
+        timetable.matchesTrustedCalculation(
+            date = today,
+            location = state.selectedLocation,
+            method = state.settings.calculationProfile.method,
+            correctionMinutes = state.settings.prayerCorrectionMinutes
+        )
+    } else {
+        false
+    }
+    val sourceActive = hasCachedToday
+    val lastUpdatedText = timetable.lastFetchedAt.takeIf { it.isNotBlank() }?.let { raw ->
+        runCatching {
+            val parsed = ZonedDateTime.parse(raw)
+            "${Formatters.date(parsed.toLocalDate())} ${Formatters.time(parsed)}"
+        }.getOrDefault(raw)
+    }
+    val statusText = when {
+        !timetable.enabled -> Strings.text("calculatedTimingsDefault", lang)
+        refreshing -> localizeText(lang, "Checking community timings...", "കമ്മ്യൂണിറ്റി സമയം പരിശോധിക്കുന്നു...")
+        sourceActive && timetable.status == com.malayaliprayer.app.data.CommunityTimetableStatus.ERROR ->
+            localizeText(lang, "Using saved community timings", "സംരക്ഷിച്ച കമ്മ്യൂണിറ്റി സമയങ്ങളാണ് ഉപയോഗിക്കുന്നത്")
+        sourceActive && matchesTrustedCalculation -> localizeText(lang, "Timings already correct", "സമയങ്ങൾ ഇതിനകം ശരിയാണ്")
+        sourceActive -> localizeText(lang, "Community timings active", "കമ്മ്യൂണിറ്റി സമയം സജീവമാണ്")
+        timetable.status == com.malayaliprayer.app.data.CommunityTimetableStatus.UNAVAILABLE &&
+            timetable.lastAttemptLocationFingerprint == fingerprint ->
+            communityTimetableUnavailableText(lang)
+        timetable.status == com.malayaliprayer.app.data.CommunityTimetableStatus.ERROR &&
+            timetable.lastAttemptLocationFingerprint == fingerprint ->
+            localizeText(lang, "Couldn't refresh now. Using calculated timings.", "ഇപ്പോൾ റിഫ്രെഷ് ചെയ്യാനായില്ല. കണക്കാക്കിയ സമയങ്ങളാണ് ഉപയോഗിക്കുന്നത്.")
+        else -> Strings.text("calculatedTimingsActive", lang)
+    }
+    SectionCard(
+        Strings.text("prayerTimesSource", lang),
+        prayerTimesSourceLabel(
+            if (hasCachedToday) PrayerTimesSourceKind.COMMUNITY_TIMETABLE else PrayerTimesSourceKind.CALCULATED,
+            lang
+        ),
+        Icons.Outlined.DateRange
+    ) {
+        ToggleRow(
+            title = Strings.text("communityTimetableTitle", lang),
+            subtitle = Strings.text("communityTimetableHint", lang),
+            checked = timetable.enabled,
+            onChecked = onEnabledChange
+        )
+        if (timetable.enabled) {
+            Spacer(Modifier.height(8.dp))
+            if (sourceActive) {
+                CompactStatusChip(Strings.text("communityTimetableShort", lang))
+                Spacer(Modifier.height(8.dp))
+            }
+            Text(
+                text = statusText,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(10.dp))
+            FilledTonalButton(
+                onClick = onRefresh,
+                enabled = !refreshing,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    if (refreshing) {
+                        Strings.text("communityTimetableRefreshing", lang)
+                    } else {
+                        Strings.text("refreshCommunityTimetable", lang)
+                    }
+                )
+            }
+            if (showAdvanced) {
+                if (lastUpdatedText != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "${Strings.text("lastUpdated", lang)}: $lastUpdatedText",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (timetable.sourceIdentifier.isNotBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Source: ${timetable.sourceIdentifier}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (timetable.lastErrorMessage.isNotBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = timetable.lastErrorMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdvancedSettingsToggle(
+    expanded: Boolean,
+    lang: Language,
+    onToggle: () -> Unit
+) {
+    SectionCard(Strings.text("advanced", lang), Strings.text("advancedDataTools", lang), Icons.Outlined.Settings) {
+        Text(
+            text = Strings.text("advancedDataToolsHint", lang),
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        FilledTonalButton(onClick = onToggle, modifier = Modifier.fillMaxWidth()) {
+            Text(if (expanded) Strings.text("hideAdvanced", lang) else Strings.text("showAdvanced", lang))
+        }
     }
 }
 
 @Composable
 private fun RamadanSettingsCard(state: AppState, onState: (AppState) -> Unit) {
+    val lang = state.settings.language
     val settings = state.settings
     val ramadanProfile = settings.iqamaProfiles.firstOrNull { it.type == IqamaProfileType.RAMADAN }
-    SectionCard("Ramadan mode", "Suhoor, iftar, taraweeh", Icons.Outlined.DateRange) {
+    SectionCard(Strings.text("ramadanMode", lang), Strings.text("ramadanModeHint", lang), Icons.Outlined.DateRange) {
         SelectableChips(
             options = listOf(
-                RamadanReminderMode.AUTO_RAMADAN to "Auto in Ramadan",
-                RamadanReminderMode.ALWAYS to "Always",
-                RamadanReminderMode.OFF to "Off"
+                RamadanReminderMode.AUTO_RAMADAN to Strings.text("autoInRamadan", lang),
+                RamadanReminderMode.ALWAYS to Strings.text("always", lang),
+                RamadanReminderMode.OFF to Strings.text("off", lang)
             ),
             selected = settings.ramadanReminderMode,
             onSelected = { onState(state.copy(settings = settings.copy(ramadanReminderMode = it))) }
         )
         ToggleRow(
-            title = "Taraweeh reminder",
-            subtitle = "Scheduled from Isha and active profile offset",
+            title = Strings.text("taraweehReminder", lang),
+            subtitle = Strings.text("taraweehReminderHint", lang),
             checked = settings.taraweehReminderEnabled,
             onChecked = { onState(state.copy(settings = settings.copy(taraweehReminderEnabled = it))) }
         )
@@ -1589,29 +2251,89 @@ private fun RamadanSettingsCard(state: AppState, onState: (AppState) -> Unit) {
             enabled = ramadanProfile != null,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Use Ramadan profile")
+            Text(Strings.text("useRamadanProfile", lang))
         }
+    }
+}
+
+@Composable
+private fun FridayReminderSettingsCard(state: AppState, onState: (AppState) -> Unit) {
+    val lang = state.settings.language
+    val profile = state.settings.selectedIqamaProfile
+    SectionCard(
+        title = Strings.text("fridayReminders", lang),
+        subtitle = "${Strings.text("jumuahTime", lang)} ${profile.jumuahTime}",
+        icon = Icons.Outlined.DateRange
+    ) {
+        InfoTile(
+            label = Strings.text("khutbahReminder", lang),
+            value = "${profile.khutbahReminderMinutes} ${Strings.text("minutes", lang)}",
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(8.dp))
+        ToggleRow(
+            title = Strings.text("surahKahf", lang),
+            subtitle = Strings.text("fridayReminders", lang),
+            checked = state.settings.jumuahSurahKahfReminderEnabled,
+            onChecked = { onState(state.copy(settings = state.settings.copy(jumuahSurahKahfReminderEnabled = it))) }
+        )
+        Spacer(Modifier.height(8.dp))
+        ToggleRow(
+            title = Strings.text("ghusl", lang),
+            subtitle = Strings.text("fridayReminders", lang),
+            checked = state.settings.jumuahGhuslReminderEnabled,
+            onChecked = { onState(state.copy(settings = state.settings.copy(jumuahGhuslReminderEnabled = it))) }
+        )
+        Spacer(Modifier.height(8.dp))
+        ToggleRow(
+            title = Strings.text("mosqueDeparture", lang),
+            subtitle = Strings.text("fridayReminders", lang),
+            checked = state.settings.jumuahDepartureReminderEnabled,
+            onChecked = { onState(state.copy(settings = state.settings.copy(jumuahDepartureReminderEnabled = it))) }
+        )
+    }
+}
+
+@Composable
+private fun SunnahFastingSettingsCard(state: AppState, onState: (AppState) -> Unit) {
+    val lang = state.settings.language
+    val settings = state.settings
+    SectionCard(Strings.text("sunnahFasting", lang), Strings.text("sunnahFastingHint", lang), Icons.Outlined.DateRange) {
+        ToggleRow(
+            title = Strings.text("mondayThursday", lang),
+            subtitle = Strings.text("fastingReminderAt", lang),
+            checked = settings.mondayThursdayFastingReminderEnabled,
+            onChecked = { onState(state.copy(settings = settings.copy(mondayThursdayFastingReminderEnabled = it))) }
+        )
+        Spacer(Modifier.height(8.dp))
+        ToggleRow(
+            title = Strings.text("ayyamAlBid", lang),
+            subtitle = Strings.text("ayyamAlBidHint", lang),
+            checked = settings.ayyamAlBidFastingReminderEnabled,
+            onChecked = { onState(state.copy(settings = settings.copy(ayyamAlBidFastingReminderEnabled = it))) }
+        )
     }
 }
 
 @Composable
 private fun HijriImportCard(state: AppState, onState: (AppState) -> Unit) {
     val context = LocalContext.current
+    val lang = state.settings.language
     var raw by rememberSaveable { mutableStateOf("") }
     var message by rememberSaveable { mutableStateOf("") }
-    SectionCard("Kerala Hijri import", "Manual month-start overrides", Icons.Outlined.DateRange) {
+    SectionCard(Strings.text("keralaHijriImport", lang), Strings.text("manualMonthOverrides", lang), Icons.Outlined.DateRange) {
         val importedCount = state.settings.hijriOverrides.size
         Text(
             text = if (importedCount == 0) {
-                "No imported overrides. Bundled overrides and civil estimate are used."
+                Strings.text("noImportedOverrides", lang)
             } else {
-                "$importedCount overrides from ${state.settings.hijriImportSourceLabel.ifBlank { "manual import" }}"
+                "$importedCount ${Strings.text("overridesFrom", lang)} ${state.settings.hijriImportSourceLabel.ifBlank { Strings.text("manualImport", lang) }}"
             },
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         if (state.settings.hijriImportTimestamp.isNotBlank()) {
             Text(
-                text = "Last import: ${state.settings.hijriImportTimestamp}",
+                text = "${Strings.text("lastImport", lang)}: ${state.settings.hijriImportTimestamp}",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -1620,7 +2342,7 @@ private fun HijriImportCard(state: AppState, onState: (AppState) -> Unit) {
             value = raw,
             onValueChange = { raw = it },
             modifier = Modifier.fillMaxWidth().heightIn(min = 110.dp),
-            label = { Text("Paste JSON") },
+            label = { Text(Strings.text("pasteJson", lang)) },
             minLines = 3
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -1638,25 +2360,25 @@ private fun HijriImportCard(state: AppState, onState: (AppState) -> Unit) {
                                     )
                                 )
                             )
-                            message = "Imported ${result.overrides.size} overrides."
+                            message = "${Strings.text("imported", lang)} ${result.overrides.size} ${Strings.text("overrides", lang)}."
                         }
-                        .onFailure { message = it.message ?: "Import failed." }
+                        .onFailure { message = it.message ?: Strings.text("importFailed", lang) }
                 },
                 modifier = Modifier.weight(1f)
             ) {
-                Text("Import")
+                Text(Strings.text("import", lang))
             }
             OutlinedButton(
                 onClick = {
                     shareText(
                         context,
-                        "Kerala Hijri overrides",
+                        Strings.text("keralaHijriImport", lang),
                         KeralaHijriImport.export(state.settings.hijriOverrides, state.settings.hijriImportSourceLabel)
                     )
                 },
                 modifier = Modifier.weight(1f)
             ) {
-                Text("Export")
+                Text(Strings.text("export", lang))
             }
         }
         if (message.isNotBlank()) {
@@ -1667,6 +2389,7 @@ private fun HijriImportCard(state: AppState, onState: (AppState) -> Unit) {
 
 @Composable
 private fun MosqueProfileDetails(state: AppState, profile: IqamaProfile, onState: (AppState) -> Unit) {
+    val lang = state.settings.language
     var nameText by rememberSaveable(profile.id, profile.name) { mutableStateOf(profile.name) }
     OutlinedTextField(
         value = nameText,
@@ -1675,11 +2398,15 @@ private fun MosqueProfileDetails(state: AppState, profile: IqamaProfile, onState
             updateProfile(state, profile.copy(name = nameText.ifBlank { "My Mosque" }), onState)
         },
         modifier = Modifier.fillMaxWidth(),
-        label = { Text("Mosque name") },
+        label = { Text(localizeText(lang, "Mosque name", "മസ്ജിദ് പേര്")) },
         singleLine = true
     )
     Text(
-        text = "This is a manual mosque profile. Fixed times here are used on Home, overlay, notifications, and widget.",
+        text = localizeText(
+            lang,
+            "Fixed times here are used everywhere in the app.",
+            "ഇവിടെയുള്ള സ്ഥിരസമയങ്ങൾ ആപ്പിലുടനീളം ഉപയോഗിക്കും."
+        ),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.bodySmall
     )
@@ -1688,37 +2415,38 @@ private fun MosqueProfileDetails(state: AppState, profile: IqamaProfile, onState
 @Composable
 private fun BackupRestoreCard(state: AppState, onState: (AppState) -> Unit) {
     val context = LocalContext.current
+    val lang = state.settings.language
     var raw by rememberSaveable { mutableStateOf("") }
     var message by rememberSaveable { mutableStateOf("") }
-    SectionCard("Backup and restore", "Settings, profiles, logs", Icons.Outlined.Info) {
+    SectionCard(Strings.text("backupRestore", lang), Strings.text("settingsProfilesLogs", lang), Icons.Outlined.Info) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             Button(
                 onClick = {
-                    shareText(context, "Malayali Prayer backup", AppPreferences(context).exportState(state))
+                    shareText(context, Strings.text("backupRestore", lang), AppPreferences(context).exportState(state))
                 },
                 modifier = Modifier.weight(1f)
             ) {
-                Text("Share backup")
+                Text(Strings.text("shareBackup", lang))
             }
             OutlinedButton(
                 onClick = {
                     runCatching { AppPreferences(context).importState(raw) }
                         .onSuccess {
                             onState(it)
-                            message = "Backup restored."
+                            message = Strings.text("backupRestored", lang)
                         }
-                        .onFailure { message = it.message ?: "Restore failed." }
+                        .onFailure { message = it.message ?: Strings.text("restoreFailed", lang) }
                 },
                 modifier = Modifier.weight(1f)
             ) {
-                Text("Restore")
+                Text(Strings.text("restore", lang))
             }
         }
         OutlinedTextField(
             value = raw,
             onValueChange = { raw = it },
             modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp),
-            label = { Text("Paste backup JSON") },
+            label = { Text(Strings.text("pasteBackupJson", lang)) },
             minLines = 3
         )
         if (message.isNotBlank()) {
@@ -1729,19 +2457,20 @@ private fun BackupRestoreCard(state: AppState, onState: (AppState) -> Unit) {
 
 @Composable
 private fun SourcesCard(state: AppState) {
-    SectionCard("Sources", "Offline and battery behavior", Icons.Outlined.Info) {
+    val lang = state.settings.language
+    SectionCard(Strings.text("sources", lang), Strings.text("sourcesHint", lang), Icons.Outlined.Info) {
         val hijriSource = state.settings.hijriImportSourceLabel.ifBlank {
-            "Bundled Kerala overrides when present; otherwise civil/tabular estimate"
+            Strings.text("hijriBundledSource", lang)
         }
-        Text("Prayer times: calculated offline from GPS using the selected method.")
-        Text("Hijri: $hijriSource.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("Qibla: GPS place plus compass sensors on the Qibla screen only.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("Battery: single-shot GPS, no background compass loop, scheduled alarms only.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(Strings.text("sourcePrayerTimes", lang))
+        Text("${Strings.text("hijri", lang)}: $hijriSource.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(Strings.text("sourceQibla", lang), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(Strings.text("sourceBattery", lang), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
             text = if (SystemAlertScheduler.canScheduleExact(LocalContext.current)) {
-                "Alarms: exact where Android allows it."
+                Strings.text("alarmsExact", lang)
             } else {
-                "Alarms: inexact fallback until exact-alarm access is enabled."
+                Strings.text("alarmsInexact", lang)
             },
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -1975,6 +2704,8 @@ private fun ProfileSheet(
 private fun LocationSheet(
     state: AppState,
     onState: (AppState) -> Unit,
+    autoRefresh: Boolean,
+    onAutoRefreshConsumed: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val lang = state.settings.language
@@ -1992,6 +2723,8 @@ private fun LocationSheet(
         LocationChooserContent(
             state = state,
             onState = onState,
+            autoRefresh = autoRefresh,
+            onAutoRefreshConsumed = onAutoRefreshConsumed,
             onDismiss = onDismiss
         )
     }
@@ -2001,6 +2734,8 @@ private fun LocationSheet(
 private fun LocationChooserContent(
     state: AppState,
     onState: (AppState) -> Unit,
+    autoRefresh: Boolean = false,
+    onAutoRefreshConsumed: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -2021,6 +2756,14 @@ private fun LocationChooserContent(
             Uri.fromParts("package", context.packageName, null)
         )
         context.startActivity(intent)
+    }
+
+    fun openLocationSettings() {
+        context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+    }
+
+    fun useApproximateKerala() {
+        saveLocation(approximateKeralaFallbackLocation())
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -2059,9 +2802,17 @@ private fun LocationChooserContent(
         } else {
             permissionLauncher.launch(
                 arrayOf(
-                    Manifest.permission.ACCESS_FINE_LOCATION
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
                 )
             )
+        }
+    }
+
+    LaunchedEffect(autoRefresh) {
+        if (autoRefresh) {
+            onAutoRefreshConsumed()
+            useGps()
         }
     }
 
@@ -2089,11 +2840,31 @@ private fun LocationChooserContent(
                     Text(Strings.text("openSettings", lang))
                 }
             }
+            if (it == Strings.text("gpsNoFix", lang)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = { useGps() }, modifier = Modifier.weight(1f)) {
+                        Text(Strings.text("retryGps", lang), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    OutlinedButton(onClick = { openLocationSettings() }, modifier = Modifier.weight(1f)) {
+                        Text(Strings.text("openSettings", lang), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            if (it == Strings.text("gpsNoFix", lang) || it == Strings.text("gpsPermissionDenied", lang)) {
+                FilledTonalButton(onClick = { useApproximateKerala() }, modifier = Modifier.fillMaxWidth()) {
+                    Text(Strings.text("useApproxKerala", lang))
+                }
+                Text(
+                    text = Strings.text("approxKeralaWarning", lang),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
         }
     }
 
     currentGps?.let { location ->
-        SectionCard(Strings.text("gpsCurrent", lang), location.name, Icons.Outlined.CheckCircle) {
+        SectionCard(Strings.text("gpsCurrent", lang), locationDisplayLabel(location), Icons.Outlined.CheckCircle) {
             LocationRow(
                 location = location,
                 selected = location.id == state.selectedLocationId,
@@ -2157,8 +2928,24 @@ private fun AppState.withSavedLocation(location: LocationProfile): AppState {
     )
 }
 
+private const val APPROX_KERALA_LOCATION_ID = "approx-kerala-default"
+
+private fun approximateKeralaFallbackLocation(): LocationProfile {
+    return LocationProfile(
+        id = APPROX_KERALA_LOCATION_ID,
+        name = "Kerala approximate",
+        latitude = 10.8505,
+        longitude = 76.2711,
+        sourceLabel = "Approximate Kerala fallback; update GPS when available"
+    )
+}
+
 private fun LocationProfile.isDistrictFallback(): Boolean {
     return sourceLabel.contains("district", ignoreCase = true)
+}
+
+private fun LocationProfile.isApproximateFallback(): Boolean {
+    return id == APPROX_KERALA_LOCATION_ID || sourceLabel.contains("approximate", ignoreCase = true)
 }
 
 private fun LocationProfile.isGpsLocation(): Boolean {
@@ -2166,15 +2953,15 @@ private fun LocationProfile.isGpsLocation(): Boolean {
 }
 
 private fun locationDisplayLabel(location: LocationProfile): String {
-    return location.name.ifBlank { location.sourceLabel.ifBlank { "GPS location" } }
+    val name = location.name.trim()
+    return if (name.isNotBlank() && !name.matches(Regex(".*[-+]?\\d{1,2}\\.\\d{3,}.*"))) name else "Current place"
 }
 
 private fun locationTrustLabel(location: LocationProfile, lang: Language): String {
-    val source = location.sourceLabel.ifBlank { Strings.text("placeSettingsHint", lang) }
-    return if (source == location.name) {
-        Strings.text("gpsPlaceVerified", lang)
-    } else {
-        source
+    return when {
+        location.isApproximateFallback() -> Strings.text("approxKeralaWarning", lang)
+        location.isGpsLocation() -> Strings.text("gpsPlaceVerified", lang)
+        else -> Strings.text("placeSettingsHint", lang)
     }
 }
 
@@ -2209,9 +2996,9 @@ private fun LocationRow(
                 tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
             )
             Column(modifier = Modifier.weight(1f)) {
-                Text(location.name, fontWeight = FontWeight.SemiBold)
+                Text(locationDisplayLabel(location), fontWeight = FontWeight.SemiBold)
                 Text(
-                    text = location.sourceLabel.ifBlank { Strings.text("customPlace", lang) },
+                    text = locationTrustLabel(location, lang),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -2353,6 +3140,170 @@ private fun IqamahOverlay(
     }
 }
 
+private data class MetricTileData(
+    val label: String,
+    val value: String,
+    val supporting: String? = null
+)
+
+@Composable
+private fun heroGradientBrush(): Brush {
+    return Brush.linearGradient(
+        colors = listOf(
+            MaterialTheme.colorScheme.primary,
+            MaterialTheme.colorScheme.tertiary,
+            MaterialTheme.colorScheme.secondary
+        )
+    )
+}
+
+@Composable
+private fun AdaptiveTwoPane(
+    modifier: Modifier = Modifier,
+    spacing: androidx.compose.ui.unit.Dp = 10.dp,
+    first: @Composable () -> Unit,
+    second: @Composable () -> Unit
+) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        if (maxWidth < 320.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
+                first()
+                second()
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(spacing)
+            ) {
+                Box(modifier = Modifier.weight(1f)) { first() }
+                Box(modifier = Modifier.weight(1f)) { second() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SoftLabelPill(
+    text: String,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface
+) {
+    Surface(shape = CircleShape, color = containerColor) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            style = MaterialTheme.typography.labelMedium,
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun GradientInfoTile(label: String, value: String) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.12f)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.82f)
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun MetricGrid(items: List<MetricTileData>) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        items.chunked(2).forEach { row ->
+            if (row.size == 1) {
+                MetricTile(row.first())
+            } else {
+                AdaptiveTwoPane(
+                    first = { MetricTile(row[0]) },
+                    second = { MetricTile(row[1]) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetricTile(data: MetricTileData) {
+    InfoTile(
+        label = data.label,
+        value = data.value,
+        supporting = data.supporting,
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+private fun CompactInsetPanel(
+    title: String,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            content = {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                content()
+            }
+        )
+    }
+}
+
+@Composable
+private fun InlineKeyValue(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1
+        )
+    }
+}
+
 @Composable
 private fun SectionCard(
     title: String,
@@ -2360,20 +3311,21 @@ private fun SectionCard(
     icon: ImageVector,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    ElevatedCard(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp)
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Top
             ) {
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f)) {
                     Icon(
                         icon,
                         contentDescription = null,
@@ -2383,13 +3335,15 @@ private fun SectionCard(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (subtitle.isNotBlank()) {
+                        Text(
+                            subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
             content()
@@ -2399,7 +3353,7 @@ private fun SectionCard(
 
 @Composable
 private fun SectionHeader(title: String, subtitle: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(title, style = MaterialTheme.typography.headlineLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(
             subtitle,
@@ -2412,7 +3366,28 @@ private fun SectionHeader(title: String, subtitle: String) {
 }
 
 @Composable
-private fun InfoTile(label: String, value: String, modifier: Modifier = Modifier) {
+private fun SettingsGroupLabel(title: String, subtitle: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun InfoTile(
+    label: String,
+    value: String,
+    supporting: String? = null,
+    modifier: Modifier = Modifier
+) {
     Surface(
         modifier = modifier.heightIn(min = 68.dp),
         shape = MaterialTheme.shapes.medium,
@@ -2420,10 +3395,19 @@ private fun InfoTile(label: String, value: String, modifier: Modifier = Modifier
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.Center
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(value, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            supporting?.takeIf { it.isNotBlank() }?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -2464,8 +3448,7 @@ private fun <T> SelectableChips(
     selected: T,
     onSelected: (T) -> Unit
 ) {
-    Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
+    FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         options.forEach { (value, label) ->
@@ -2490,16 +3473,26 @@ private fun ToggleRow(
     checked: Boolean,
     onChecked: (Boolean) -> Unit
 ) {
-    Row(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, fontWeight = FontWeight.SemiBold)
+                Text(
+                    subtitle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            Switch(checked = checked, onCheckedChange = onChecked)
         }
-        Switch(checked = checked, onCheckedChange = onChecked)
     }
 }
 
@@ -2511,41 +3504,49 @@ private fun StepperRow(
     range: IntRange,
     onValue: (Int) -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("$value $suffix", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-        }
-        OutlinedButton(
-            onClick = { onValue((value - 1).coerceIn(range.first, range.last)) },
-            enabled = value > range.first,
-            modifier = Modifier.size(40.dp),
-            contentPadding = PaddingValues(0.dp)
-        ) {
-            Text("-", fontSize = 20.sp)
-        }
-        Surface(
-            modifier = Modifier.width(54.dp).height(40.dp),
-            shape = MaterialTheme.shapes.small,
-            color = MaterialTheme.colorScheme.surfaceContainerHighest
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Text(value.toString(), fontWeight = FontWeight.Bold)
+    AdaptiveTwoPane(
+        first = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text("$value $suffix", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        second = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = { onValue((value - 1).coerceIn(range.first, range.last)) },
+                    enabled = value > range.first,
+                    modifier = Modifier.size(40.dp),
+                    contentPadding = PaddingValues(0.dp)
+                ) {
+                    Text("-", fontSize = 20.sp)
+                }
+                Spacer(Modifier.width(8.dp))
+                Surface(
+                    modifier = Modifier.width(54.dp).height(40.dp),
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(value.toString(), fontWeight = FontWeight.Bold)
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                OutlinedButton(
+                    onClick = { onValue((value + 1).coerceIn(range.first, range.last)) },
+                    enabled = value < range.last,
+                    modifier = Modifier.size(40.dp),
+                    contentPadding = PaddingValues(0.dp)
+                ) {
+                    Text("+", fontSize = 20.sp)
+                }
             }
         }
-        OutlinedButton(
-            onClick = { onValue((value + 1).coerceIn(range.first, range.last)) },
-            enabled = value < range.last,
-            modifier = Modifier.size(40.dp),
-            contentPadding = PaddingValues(0.dp)
-        ) {
-            Text("+", fontSize = 20.sp)
-        }
-    }
+    )
 }
 
 private fun updateProfile(state: AppState, updated: IqamaProfile, onState: (AppState) -> Unit) {

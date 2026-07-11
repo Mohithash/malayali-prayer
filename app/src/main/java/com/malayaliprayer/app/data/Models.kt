@@ -50,6 +50,11 @@ enum class AlertMode {
     SILENT
 }
 
+data class PrayerAlertPreference(
+    val azanEnabled: Boolean = true,
+    val iqamahEnabled: Boolean = true
+)
+
 enum class IqamaProfileType {
     HOME,
     MOSQUE,
@@ -67,6 +72,30 @@ enum class RamadanReminderMode {
     OFF,
     AUTO_RAMADAN,
     ALWAYS
+}
+
+enum class AiProvider {
+    OPENAI,
+    GEMINI,
+    ANTHROPIC,
+    OPENROUTER,
+    CUSTOM_OPENAI
+}
+
+enum class CommunityTimetableStatus {
+    IDLE,
+    AVAILABLE,
+    UNAVAILABLE,
+    ERROR
+}
+
+enum class CommunityTimetableIssue {
+    NONE,
+    PLACE_NOT_LISTED,
+    NETWORK,
+    ENDPOINT,
+    PARSE,
+    DATE_MISMATCH
 }
 
 data class LocationProfile(
@@ -99,6 +128,8 @@ data class AppSettings(
     val hasChosenPlace: Boolean = false,
     val calculationProfile: CalculationProfile = CalculationProfile(),
     val alertMode: AlertMode = AlertMode.BEEP,
+    val prayerAlertPreferences: Map<PrayerName, PrayerAlertPreference> = defaultPrayerAlertPreferences,
+    val prayerCorrectionMinutes: Map<PrayerName, Int> = defaultPrayerCorrectionMinutes,
     val selectedIqamaProfileId: String = defaultIqamaProfiles.first().id,
     val iqamaProfiles: List<IqamaProfile> = defaultIqamaProfiles,
     val preAzanReminderMinutes: Int = 10,
@@ -110,6 +141,12 @@ data class AppSettings(
     val onboardingDismissed: Boolean = false,
     val ramadanReminderMode: RamadanReminderMode = RamadanReminderMode.AUTO_RAMADAN,
     val taraweehReminderEnabled: Boolean = true,
+    val mondayThursdayFastingReminderEnabled: Boolean = false,
+    val ayyamAlBidFastingReminderEnabled: Boolean = false,
+    val jumuahSurahKahfReminderEnabled: Boolean = false,
+    val jumuahGhuslReminderEnabled: Boolean = false,
+    val jumuahDepartureReminderEnabled: Boolean = false,
+    val aiAssistant: AiAssistantSettings = AiAssistantSettings(),
     val hijriOverrides: List<KeralaHijriOverride> = emptyList(),
     val hijriImportSourceLabel: String = "",
     val hijriImportTimestamp: String = ""
@@ -121,15 +158,47 @@ data class AppSettings(
         get() = iqamaProfiles.firstOrNull { it.id == selectedIqamaProfileId } ?: iqamaProfiles.first()
 }
 
+data class AiAssistantSettings(
+    val enabled: Boolean = false,
+    val provider: AiProvider = AiProvider.OPENAI,
+    val model: String = "gpt-4.1-mini",
+    val customBaseUrl: String = ""
+)
+
 data class AppState(
     val locations: List<LocationProfile> = defaultLocations,
     val selectedLocationId: String = defaultLocations.first().id,
     val settings: AppSettings = AppSettings(),
-    val completedPrayers: Map<String, Set<PrayerName>> = emptyMap()
+    val communityTimetable: CommunityTimetableState = CommunityTimetableState(),
+    val completedPrayers: Map<String, Set<PrayerName>> = emptyMap(),
+    val missedPrayers: Map<String, Set<PrayerName>> = emptyMap(),
+    val prayerDetailsChecks: Map<String, Set<String>> = emptyMap(),
+    val assistantChecks: Map<String, Set<String>> = emptyMap()
 ) {
     val selectedLocation: LocationProfile
         get() = locations.firstOrNull { it.id == selectedLocationId } ?: locations.first()
 }
+
+data class CommunityTimetableState(
+    val enabled: Boolean = false,
+    val status: CommunityTimetableStatus = CommunityTimetableStatus.IDLE,
+    val issue: CommunityTimetableIssue = CommunityTimetableIssue.NONE,
+    val lastAttemptDate: String = "",
+    val lastAttemptLocationFingerprint: String = "",
+    val lastAttemptPlaceLabel: String = "",
+    val matchedLocationLabel: String = "",
+    val sourceIdentifier: String = "",
+    val cachedLocationFingerprint: String = "",
+    val cachedDate: String = "",
+    val subh: String = "",
+    val sunrise: String = "",
+    val duhr: String = "",
+    val asar: String = "",
+    val maghrib: String = "",
+    val isha: String = "",
+    val lastFetchedAt: String = "",
+    val lastErrorMessage: String = ""
+)
 
 data class PrayerTime(
     val name: PrayerName,
@@ -181,6 +250,12 @@ val defaultIqamaOffsets = mapOf(
     PrayerName.MAGHRIB to 5,
     PrayerName.ISHA to 15
 )
+
+val mainPrayerNames = PrayerName.entries.filter { it != PrayerName.SUNRISE }
+
+val defaultPrayerAlertPreferences = mainPrayerNames.associateWith { PrayerAlertPreference() }
+
+val defaultPrayerCorrectionMinutes = mainPrayerNames.associateWith { 0 }
 
 val defaultIqamaProfiles = listOf(
     IqamaProfile(

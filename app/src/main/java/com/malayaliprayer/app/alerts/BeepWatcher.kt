@@ -18,6 +18,8 @@ import androidx.compose.ui.platform.LocalContext
 import com.malayaliprayer.app.data.AlertMode
 import com.malayaliprayer.app.data.DailyPrayerTimes
 import com.malayaliprayer.app.data.IqamaProfile
+import com.malayaliprayer.app.data.PrayerAlertPreference
+import com.malayaliprayer.app.data.PrayerName
 import java.time.ZonedDateTime
 
 @Composable
@@ -27,6 +29,7 @@ fun BeepWatcher(
     now: ZonedDateTime,
     iqamaProfile: IqamaProfile,
     preAzanReminderMinutes: Int,
+    alertPreferences: Map<PrayerName, PrayerAlertPreference>,
     mutedEventKeys: Set<String>,
     onEvent: (PrayerAlertEvent) -> Unit
 ) {
@@ -54,9 +57,10 @@ fun BeepWatcher(
         now.zone,
         iqamaProfile,
         preAzanReminderMinutes,
+        alertPreferences,
         mutedEventKeys
     ) {
-        val events = AlertScheduler.eventsForDay(dailyPrayerTimes, iqamaProfile, preAzanReminderMinutes)
+        val events = AlertScheduler.eventsForDay(dailyPrayerTimes, iqamaProfile, preAzanReminderMinutes, alertPreferences)
         val due = AlertScheduler.dueEvents(now, events, playedKeys, windowSeconds = 45)
         if (due.isNotEmpty()) {
             playedKeys = playedKeys + due.map { it.key }

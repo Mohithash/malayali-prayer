@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="qibla"
+        android:enabled="true"
+        android:icon="@drawable/ic_launcher_foreground"
+        android:shortcutShortLabel="@string/shortcut_qibla"
+        android:shortcutLongLabel="@string/shortcut_qibla">
+        <intent
+            android:action="com.malayaliprayer.app.OPEN_QIBLA"
+            android:targetClass="com.malayaliprayer.app.MainActivity"
+            android:targetPackage="com.malayaliprayer.app" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="mark_prayed"
+        android:enabled="true"
+        android:icon="@drawable/ic_launcher_foreground"
+        android:shortcutShortLabel="@string/shortcut_mark_prayed"
+        android:shortcutLongLabel="@string/shortcut_mark_prayed">
+        <intent
+            android:action="com.malayaliprayer.app.MARK_CURRENT_PRAYER"
+            android:targetClass="com.malayaliprayer.app.MainActivity"
+            android:targetPackage="com.malayaliprayer.app" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="refresh_location"
+        android:enabled="true"
+        android:icon="@drawable/ic_launcher_foreground"
+        android:shortcutShortLabel="@string/shortcut_refresh_location"
+        android:shortcutLongLabel="@string/shortcut_refresh_location">
+        <intent
+            android:action="com.malayaliprayer.app.REFRESH_LOCATION"
+            android:targetClass="com.malayaliprayer.app.MainActivity"
+            android:targetPackage="com.malayaliprayer.app" />
+    </shortcut>
+</shortcuts>

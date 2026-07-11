@@ -19,6 +19,8 @@ import androidx.core.content.ContextCompat
 import com.malayaliprayer.app.MainActivity
 import com.malayaliprayer.app.R
 import com.malayaliprayer.app.data.AlertMode
+import com.malayaliprayer.app.data.Language
+import com.malayaliprayer.app.domain.Strings
 
 object PrayerNotificationHelper {
     const val PRAYER_CHANNEL_ID = "prayer_alerts"
@@ -66,7 +68,13 @@ object PrayerNotificationHelper {
             PrayerAlertKind.IQAMAH -> IQAMAH_CHANNEL_ID
             PrayerAlertKind.SUHOOR,
             PrayerAlertKind.IFTAR,
-            PrayerAlertKind.TARAWEEH -> DAILY_CHANNEL_ID
+            PrayerAlertKind.TARAWEEH,
+            PrayerAlertKind.JUMUAH,
+            PrayerAlertKind.JUMUAH_SURAH_KAHF,
+            PrayerAlertKind.JUMUAH_GHUSL,
+            PrayerAlertKind.JUMUAH_DEPARTURE,
+            PrayerAlertKind.IMPORTANT_DATE,
+            PrayerAlertKind.SUNNAH_FASTING -> DAILY_CHANNEL_ID
             PrayerAlertKind.PRE_AZAN,
             PrayerAlertKind.AZAN -> PRAYER_CHANNEL_ID
         }
@@ -79,10 +87,49 @@ object PrayerNotificationHelper {
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setOnlyAlertOnce(true)
+            .apply {
+                if (event.kind == PrayerAlertKind.AZAN || event.kind == PrayerAlertKind.IQAMAH) {
+                    addAction(action(context, event, PrayerNotificationAction.MARK_PRAYED, Strings.text("markPrayed", languageFor(context))))
+                }
+                addAction(action(context, event, PrayerNotificationAction.MUTE_EVENT, Strings.text("mute", languageFor(context))))
+                if (event.kind == PrayerAlertKind.AZAN) {
+                    addAction(action(context, event, PrayerNotificationAction.STOP_OVERLAY, Strings.text("stopOverlay", languageFor(context))))
+                }
+            }
             .build()
 
         NotificationManagerCompat.from(context).notify(event.key.hashCode(), notification)
     }
+
+    fun cancelEvent(context: Context, eventKey: String) {
+        if (eventKey.isNotBlank()) NotificationManagerCompat.from(context).cancel(eventKey.hashCode())
+    }
+
+    private fun action(
+        context: Context,
+        event: PrayerAlertEvent,
+        action: PrayerNotificationAction,
+        label: String
+    ): NotificationCompat.Action {
+        val intent = Intent(context, PrayerActionReceiver::class.java).apply {
+            this.action = PrayerActionReceiver.ACTION_NOTIFICATION_ACTION
+            putExtra(PrayerActionReceiver.EXTRA_ACTION, action.name)
+            putExtra(PrayerActionReceiver.EXTRA_PRAYER, event.prayerName.name)
+            putExtra(PrayerActionReceiver.EXTRA_EVENT_KEY, event.key)
+            putExtra(PrayerActionReceiver.EXTRA_DATE, event.time.toLocalDate().toString())
+        }
+        val pending = PendingIntent.getBroadcast(
+            context,
+            31 * event.key.hashCode() + action.ordinal,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Action.Builder(0, label, pending).build()
+    }
+
+    private fun languageFor(context: Context): Language =
+        com.malayaliprayer.app.persistence.AppPreferences(context).load().settings.language
 
     private fun playLocalAlert(context: Context, alertMode: AlertMode) {
         if (alertMode == AlertMode.BEEP || alertMode == AlertMode.BOTH) {

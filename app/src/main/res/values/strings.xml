@@ -1,0 +1,5 @@
+<resources>
+    <string name="shortcut_qibla">Qibla</string>
+    <string name="shortcut_mark_prayed">Mark prayer as prayed</string>
+    <string name="shortcut_refresh_location">Refresh location</string>
+</resources>

@@ -1,17 +1,14 @@
 package com.malayaliprayer.app
 
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -19,136 +16,193 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val LightPrayerColors = lightColorScheme(
-    primary = Color(0xFF176B5C),
+    primary = Color(0xFF0C866C),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFA7F2DE),
-    onPrimaryContainer = Color(0xFF00201A),
-    secondary = Color(0xFF4E635B),
+    primaryContainer = Color(0xFFCFF5EA),
+    onPrimaryContainer = Color(0xFF053C30),
+    secondary = Color(0xFF2A68E8),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFD0E8DE),
-    onSecondaryContainer = Color(0xFF0B1F18),
-    tertiary = Color(0xFF755B16),
+    secondaryContainer = Color(0xFFDDE8FF),
+    onSecondaryContainer = Color(0xFF11306C),
+    tertiary = Color(0xFF1292A3),
     onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFFFDF8F),
-    onTertiaryContainer = Color(0xFF241A00),
-    background = Color(0xFFFAFCF8),
-    onBackground = Color(0xFF171D1A),
-    surface = Color(0xFFFAFCF8),
-    onSurface = Color(0xFF171D1A),
-    surfaceVariant = Color(0xFFDCE5DF),
-    onSurfaceVariant = Color(0xFF404943),
-    outline = Color(0xFF707973),
-    outlineVariant = Color(0xFFC0C9C3),
+    tertiaryContainer = Color(0xFFD1F3F7),
+    onTertiaryContainer = Color(0xFF053C44),
+    background = Color(0xFFF4F8FB),
+    onBackground = Color(0xFF15212A),
+    surface = Color(0xFFF4F8FB),
+    onSurface = Color(0xFF15212A),
+    surfaceVariant = Color(0xFFDCE5EC),
+    onSurfaceVariant = Color(0xFF41505A),
+    outline = Color(0xFF73828C),
+    outlineVariant = Color(0xFFC6D0D7),
     surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFF4F7F2),
-    surfaceContainer = Color(0xFFEEF1ED),
-    surfaceContainerHigh = Color(0xFFE8ECE7),
-    surfaceContainerHighest = Color(0xFFE2E6E1),
-    error = Color(0xFFBA1A1A)
+    surfaceContainerLow = Color(0xFFEEF4F7),
+    surfaceContainer = Color(0xFFE8EFF3),
+    surfaceContainerHigh = Color(0xFFE1E9EE),
+    surfaceContainerHighest = Color(0xFFDCE5EB),
+    error = Color(0xFFB3261E),
+    errorContainer = Color(0xFFFFDAD6),
+    onErrorContainer = Color(0xFF410002)
 )
 
 private val DarkPrayerColors = darkColorScheme(
-    primary = Color(0xFF8AD6C2),
-    onPrimary = Color(0xFF00382F),
-    primaryContainer = Color(0xFF005143),
-    onPrimaryContainer = Color(0xFFA7F2DE),
-    secondary = Color(0xFFB4CCC1),
-    onSecondary = Color(0xFF20352E),
-    secondaryContainer = Color(0xFF364B44),
-    onSecondaryContainer = Color(0xFFD0E8DE),
-    tertiary = Color(0xFFE6C36D),
-    onTertiary = Color(0xFF3F2E00),
-    tertiaryContainer = Color(0xFF594400),
-    onTertiaryContainer = Color(0xFFFFDF8F),
-    background = Color(0xFF101512),
-    onBackground = Color(0xFFE0E4DF),
-    surface = Color(0xFF101512),
-    onSurface = Color(0xFFE0E4DF),
-    surfaceVariant = Color(0xFF404943),
-    onSurfaceVariant = Color(0xFFC0C9C3),
-    outline = Color(0xFF8A938D),
-    outlineVariant = Color(0xFF404943),
-    surfaceContainerLowest = Color(0xFF0B0F0D),
-    surfaceContainerLow = Color(0xFF181D1A),
-    surfaceContainer = Color(0xFF1C211E),
-    surfaceContainerHigh = Color(0xFF262B28),
-    surfaceContainerHighest = Color(0xFF313632),
-    error = Color(0xFFFFB4AB)
+    primary = Color(0xFF7CE5C5),
+    onPrimary = Color(0xFF00382B),
+    primaryContainer = Color(0xFF075443),
+    onPrimaryContainer = Color(0xFFB0F7E0),
+    secondary = Color(0xFFB6C8FF),
+    onSecondary = Color(0xFF17316A),
+    secondaryContainer = Color(0xFF284998),
+    onSecondaryContainer = Color(0xFFE0E8FF),
+    tertiary = Color(0xFF8CDEEA),
+    onTertiary = Color(0xFF003741),
+    tertiaryContainer = Color(0xFF005A68),
+    onTertiaryContainer = Color(0xFFB2F0F8),
+    background = Color(0xFF09131A),
+    onBackground = Color(0xFFDCE6EC),
+    surface = Color(0xFF09131A),
+    onSurface = Color(0xFFDCE6EC),
+    surfaceVariant = Color(0xFF3C4A54),
+    onSurfaceVariant = Color(0xFFBECAD3),
+    outline = Color(0xFF8997A1),
+    outlineVariant = Color(0xFF32414A),
+    surfaceContainerLowest = Color(0xFF050C11),
+    surfaceContainerLow = Color(0xFF111B22),
+    surfaceContainer = Color(0xFF16212A),
+    surfaceContainerHigh = Color(0xFF1F2B34),
+    surfaceContainerHighest = Color(0xFF283640),
+    error = Color(0xFFFFB4AB),
+    errorContainer = Color(0xFF93000A),
+    onErrorContainer = Color(0xFFFFDAD6)
 )
 
+internal data class PrayerSemanticColors(
+    val completed: Color,
+    val missed: Color,
+    val upcoming: Color,
+    val current: Color
+)
+
+internal val LocalPrayerSemanticColors = staticCompositionLocalOf {
+    PrayerSemanticColors(Color.Unspecified, Color.Unspecified, Color.Unspecified, Color.Unspecified)
+}
+
 private val PrayerTypography = Typography(
+    displayLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Bold,
+        fontSize = 46.sp,
+        lineHeight = 52.sp
+    ),
     displayMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
-        fontSize = 42.sp,
-        lineHeight = 50.sp
+        fontSize = 34.sp,
+        lineHeight = 40.sp
     ),
     headlineLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
         fontSize = 30.sp,
-        lineHeight = 38.sp
+        lineHeight = 36.sp
+    ),
+    headlineMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 24.sp,
+        lineHeight = 30.sp
     ),
     titleLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
         fontSize = 21.sp,
-        lineHeight = 29.sp
+        lineHeight = 27.sp
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
-        lineHeight = 24.sp
+        lineHeight = 22.sp
+    ),
+    titleSmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Medium,
+        fontSize = 14.sp,
+        lineHeight = 19.sp
     ),
     bodyLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
         fontSize = 16.sp,
-        lineHeight = 25.sp
+        lineHeight = 23.sp
     ),
     bodyMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
-        lineHeight = 22.sp
+        lineHeight = 20.sp
     ),
     bodySmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
-        lineHeight = 18.sp
+        lineHeight = 16.sp
     ),
     labelLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
         lineHeight = 20.sp
+    ),
+    labelMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Medium,
+        fontSize = 12.sp,
+        lineHeight = 16.sp
+    ),
+    labelSmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Medium,
+        fontSize = 11.sp,
+        lineHeight = 14.sp
     )
 )
 
 private val PrayerShapes = Shapes(
     extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(4.dp),
     small = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
-    medium = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
-    large = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-    extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+    medium = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+    large = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+    extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
 )
 
 @Composable
 internal fun PrayerTheme(content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
-    val context = LocalContext.current
-    val colors = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    val colors = if (dark) DarkPrayerColors else LightPrayerColors
+    val semanticColors = if (dark) {
+        PrayerSemanticColors(
+            completed = Color(0xFF76E0C2),
+            missed = Color(0xFFFFB4AB),
+            upcoming = Color(0xFFADC7FF),
+            current = Color(0xFF84D7E5)
+        )
     } else {
-        if (dark) DarkPrayerColors else LightPrayerColors
+        PrayerSemanticColors(
+            completed = Color(0xFF0C866C),
+            missed = Color(0xFFB3261E),
+            upcoming = Color(0xFF2A68E8),
+            current = Color(0xFF1292A3)
+        )
     }
 
-    MaterialTheme(
-        colorScheme = colors,
-        typography = PrayerTypography,
-        shapes = PrayerShapes,
-        content = content
-    )
+    androidx.compose.runtime.CompositionLocalProvider(LocalPrayerSemanticColors provides semanticColors) {
+        MaterialTheme(
+            colorScheme = colors,
+            typography = PrayerTypography,
+            shapes = PrayerShapes,
+            content = content
+        )
+    }
 }
